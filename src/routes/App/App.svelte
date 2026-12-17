@@ -22,17 +22,45 @@
     }
   };
 
+  let generation = 0;
+  let fileRequest: number | undefined;
+  const invalidateSearch = () => {
+    generation++;
+    if (fileRequest !== undefined) {
+      void invoke('cancel_file_search', { request: fileRequest });
+      fileRequest = undefined;
+    }
+  };
+
   const onBlur = async () => {
+    invalidateSearch();
     await appWindow.hide();
     appState.app = true;
     appState.settings = false;
   };
 
+  $: if (appState.app || appState.settings) {
+    void appWindow.setSize(new LogicalSize(750, appState.settings ? 352 : 100));
+  }
+
   const search = async (searchPrompt: string) => {
     footerText = 'Loading...';
-    [results, executionTime, resultType] = await invoke('handle_input', {
-      input: searchPrompt,
-    });
+    invalidateSearch();
+    const request = generation;
+    if (searchPrompt.startsWith('/')) fileRequest = request;
+    try {
+      const reply = await invoke<[string[], number, number]>('handle_input', { input: searchPrompt, request });
+      if (request !== generation) return;
+      [results, executionTime, resultType] = reply;
+    } catch {
+      if (request === generation) {
+        results = [];
+        footerText = 'Search failed';
+      }
+      return;
+    } finally {
+      if (fileRequest === request) fileRequest = undefined;
+    }
     if (results.length === 0) {
       footerText = 'No results found';
       return;
@@ -55,11 +83,14 @@
 
   const handleInput = async (event: any) => {
     if (event.target.value === '') {
+      invalidateSearch();
       results = [];
       footerText = 'verve.app';
       return;
     }
     if (event.target.value.startsWith('/')) {
+      invalidateSearch();
+      results = [];
       // this signifies a full drive search. Searches in /Users folder
       footerText = 'Press Enter to search';
       return;
@@ -72,15 +103,11 @@
 
 <main class="container">
   {#if appState.app}
-    <!-- svelte-ignore empty-block -->
-    {#await appWindow.setSize(new LogicalSize(750, 100))}{/await}
     <SearchBar on:input={handleInput} />
     <SearchResult bind:results {resultType} />
     <Footer {footerText} />
   {/if}
   {#if appState.settings}
-    <!-- svelte-ignore empty-block -->
-    {#await appWindow.setSize(new LogicalSize(750, 352))}{/await}
     <Settings />
   {/if}
 </main>
