@@ -11,7 +11,7 @@ use tauri::{
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 
 use util::{
-    convert_all_app_icons_to_png, create_preferences_if_missing, get_icon, handle_input,
+    cancel_file_search, convert_all_app_icons_to_png, create_preferences_if_missing, get_icon, handle_input,
     launch_on_login, open_command,
 };
 
@@ -37,6 +37,7 @@ fn main() {
             open_command,
             get_icon,
             handle_input,
+            cancel_file_search,
             launch_on_login,
             ns_panel::init_ns_panel,
             ns_panel::show_app,
