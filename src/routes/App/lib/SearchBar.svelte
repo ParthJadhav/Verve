@@ -1,18 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  let element;
+  export let input: HTMLInputElement;
   onMount(function () {
-    element.focus();
+    input.focus();
   });
 </script>
 
 <div>
-  <form action="" id="searchBarForm">
+  <form action="" id="searchBarForm" on:submit|preventDefault>
     <input
       type="text"
       placeholder="search"
       id="searchBarInput"
-      bind:this={element}
+      bind:this={input}
       on:input
       spellcheck="false"
     />

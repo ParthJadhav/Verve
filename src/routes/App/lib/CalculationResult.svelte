@@ -1,30 +1,17 @@
 <script lang="ts">
-  export let results: string[];
-  import { appWindow } from '@tauri-apps/api/window';
-
-  const copyAnswer = async () => {
-    await navigator.clipboard.writeText(results[0]);
-  };
-
-  const searchResultClicked = async (event: any) => {
-    if (event.keyCode !== 13) return;
-    await copyAnswer();
-    const searchBarInput = document.getElementById(
-      'searchBarInput'
-    ) as HTMLInputElement;
-    searchBarInput.value = '';
-    results = [];
-    await appWindow.hide();
-  };
+  export let answer: string;
 </script>
 
 <div class="result">
   <button
     class="calculation-button"
-    id={results[0]}
-    on:keydown={searchResultClicked}
+    on:click
+    on:mousedown|preventDefault
+    role="option"
+    aria-selected="true"
+    tabindex="-1"
   >
-    <p>{results[0]}</p>
+    <p>{answer}</p>
   </button>
 </div>
 
