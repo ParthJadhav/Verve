@@ -5,6 +5,13 @@
   import SearchResult from './lib/SearchResult.svelte';
   import Settings from '../Settings/Settings.svelte';
   import { invoke } from '@tauri-apps/api/tauri';
+  import {
+    isActivation,
+    moveSelection,
+    navigationDelta,
+    returnAction,
+    visibleCount,
+  } from './lib/launcher';
 
   export let appState = {
     app: true,
@@ -14,6 +21,11 @@
   let executionTime: number = 0;
   let resultType: number = 0;
   let footerText: string = 'verve.app';
+  let query = '';
+  let resultsQuery: string | null = null;
+  let selected = -1;
+  let searching = false;
+  let input: HTMLInputElement;
 
   document.onkeyup = function (event) {
     if (event.metaKey && event.key === ',') {
@@ -26,6 +38,7 @@
   let fileRequest: number | undefined;
   const invalidateSearch = () => {
     generation++;
+    searching = false;
     if (fileRequest !== undefined) {
       void invoke('cancel_file_search', { request: fileRequest });
       fileRequest = undefined;
@@ -47,19 +60,28 @@
     footerText = 'Loading...';
     invalidateSearch();
     const request = generation;
+    searching = true;
     if (searchPrompt.startsWith('/')) fileRequest = request;
     try {
-      const reply = await invoke<[string[], number, number]>('handle_input', { input: searchPrompt, request });
+      const reply = await invoke<[string[], number, number]>('handle_input', {
+        input: searchPrompt,
+        request,
+      });
       if (request !== generation) return;
       [results, executionTime, resultType] = reply;
+      resultsQuery = searchPrompt;
+      selected = visibleCount(results, resultType) > 0 ? 0 : -1;
     } catch {
       if (request === generation) {
         results = [];
+        resultsQuery = null;
+        selected = -1;
         footerText = 'Search failed';
       }
       return;
     } finally {
       if (fileRequest === request) fileRequest = undefined;
+      if (request === generation) searching = false;
     }
     if (results.length === 0) {
       footerText = 'No results found';
@@ -72,25 +94,64 @@
     footerText = `~ ${Math.floor(executionTime * 1000)} ms`;
   };
 
-  document.addEventListener('keydown', async (event: any) => {
-    if (event.keyCode == 13) {
+  const clearResults = () => {
+    invalidateSearch();
+    results = [];
+    resultsQuery = null;
+    selected = -1;
+  };
+
+  // A click acts on the row it hit, even while a newer search is in flight.
+  const activate = async (index: number, clicked = false) => {
+    const action = returnAction({
+      query: clicked ? resultsQuery ?? '' : query,
+      resultsQuery,
+      results,
+      resultType,
+      selected: index,
+      searching: searching && !clicked,
+    });
+    if (action.kind === 'search') return search(action.query);
+    if (action.kind === 'none') return;
+    // Reset before awaiting so a second Return cannot activate again.
+    clearResults();
+    query = input.value = '';
+    footerText = 'verve.app';
+    if (action.kind === 'copy')
+      await navigator.clipboard.writeText(action.value);
+    else await invoke('open_command', { path: action.path });
+    await appWindow.hide();
+  };
+
+  const handleKeydown = (event: KeyboardEvent) => {
+    if (!appState.app || !input) return;
+    if (event.key === 'Enter') {
+      // Return never submits the form; plain, non-repeated Return activates.
       event.preventDefault();
-      if (event.target?.value?.startsWith('/')) {
-        search(event.target.value);
-      }
+      if (isActivation(event)) void activate(selected);
+      return;
     }
-  });
+    const delta = navigationDelta(event);
+    if (delta !== 0) {
+      event.preventDefault();
+      selected = moveSelection(
+        selected,
+        visibleCount(results, resultType),
+        delta
+      );
+    }
+    if (document.activeElement !== input) input.focus();
+  };
 
   const handleInput = async (event: any) => {
+    query = event.target.value;
     if (event.target.value === '') {
-      invalidateSearch();
-      results = [];
+      clearResults();
       footerText = 'verve.app';
       return;
     }
     if (event.target.value.startsWith('/')) {
-      invalidateSearch();
-      results = [];
+      clearResults();
       // this signifies a full drive search. Searches in /Users folder
       footerText = 'Press Enter to search';
       return;
@@ -99,12 +160,17 @@
   };
 </script>
 
-<svelte:window on:blur={onBlur} />
+<svelte:window on:blur={onBlur} on:keydown={handleKeydown} />
 
 <main class="container">
   {#if appState.app}
-    <SearchBar on:input={handleInput} />
-    <SearchResult bind:results {resultType} />
+    <SearchBar bind:input on:input={handleInput} />
+    <SearchResult
+      {results}
+      {resultType}
+      {selected}
+      on:activate={event => activate(event.detail, true)}
+    />
     <Footer {footerText} />
   {/if}
   {#if appState.settings}

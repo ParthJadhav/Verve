@@ -3,9 +3,20 @@
   import { getIcon } from '../../../utils/icon';
   export let filePath;
   export let resultType: number;
+  export let selected = false;
 </script>
 
-<button on:click class="searchResult" id={filePath}>
+<!-- mousedown is prevented so clicking a row never takes focus from the search field -->
+<button
+  on:click
+  on:mousedown|preventDefault
+  class="searchResult"
+  class:searchResultFocused={selected}
+  role="option"
+  aria-selected={selected}
+  tabindex="-1"
+  title={filePath}
+>
   <div class="resultContent">
     {#await getIcon(getFileName(filePath).replace(/.app$/, ''))}
       <span class="icon" />
