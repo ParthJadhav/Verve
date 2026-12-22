@@ -43,7 +43,7 @@ const reloadTheme = async () => {
   await fetchPreferencesData();
   await reloadTheme();
 
-  await invoke("init_ns_panel", {shortcut: preferences.get('shortcut')});
+  await invoke('init_ns_panel', { shortcut: preferences.get('shortcut') });
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
