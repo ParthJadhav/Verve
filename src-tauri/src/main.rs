@@ -11,8 +11,7 @@ use tauri::{
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 
 use util::{
-    cancel_file_search, convert_all_app_icons_to_png, create_preferences_if_missing, get_icon,
-    handle_input, launch_on_login, open_command,
+    cancel_file_search, create_preferences_if_missing, handle_input, launch_on_login, open_command,
 };
 
 fn create_system_tray() -> SystemTray {
@@ -30,12 +29,11 @@ fn create_system_tray() -> SystemTray {
 }
 
 fn main() {
-    convert_all_app_icons_to_png();
     create_preferences_if_missing();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             open_command,
-            get_icon,
+            util::icons::get_icon,
             handle_input,
             cancel_file_search,
             launch_on_login,

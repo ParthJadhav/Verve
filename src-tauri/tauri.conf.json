@@ -39,9 +39,7 @@
       "protocol": {
         "asset": true,
         "assetScope": [
-          "$APPDATA/appIcons/*",
-          "$RESOURCE/assets/*",
-          "$RESOURCE/assets/*/*"
+          "$RESOURCE/assets/*"
         ]
       }
     },
@@ -81,7 +79,7 @@
       }
     },
     "security": {
-      "csp": "default-src verve: asset: https://asset.localhost img-src: 'self'"
+      "csp": "default-src 'self' verve: asset: https://asset.localhost; img-src 'self' asset: https://asset.localhost data:"
     },
     "updater": {
       "active": false

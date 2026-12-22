@@ -5,6 +5,7 @@
   import SearchResult from './lib/SearchResult.svelte';
   import Settings from '../Settings/Settings.svelte';
   import { invoke } from '@tauri-apps/api/tauri';
+  import { icons } from '../../cache';
   import {
     isActivation,
     moveSelection,
@@ -47,6 +48,7 @@
 
   const onBlur = async () => {
     invalidateSearch();
+    icons.clear();
     await appWindow.hide();
     appState.app = true;
     appState.settings = false;
