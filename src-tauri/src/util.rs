@@ -1,18 +1,13 @@
 mod calculator;
-mod icons;
+pub mod icons;
 mod preferences;
 mod search;
 pub mod shortcut;
 
-extern crate directories;
-extern crate plist;
-
 use auto_launch::AutoLaunchBuilder;
 use calculator::calculate;
-use directories::ProjectDirs;
 use std::{process::Command, time::Instant};
 
-pub use icons::convert_all_app_icons_to_png;
 pub use preferences::create_preferences_if_missing;
 use search::{search_apps, search_files};
 
@@ -56,19 +51,6 @@ pub async fn handle_input(input: String, request: u64) -> (Vec<String>, f32, i32
     }
     let time_taken = start_time.elapsed().as_secs_f32();
     return (result, time_taken, result_type as i32);
-}
-
-#[tauri::command]
-pub fn get_icon(app_name: &str) -> String {
-    if let Some(proj_dirs) = ProjectDirs::from("com", "parth jadhav", "verve") {
-        let icon_dir = proj_dirs.config_dir().join("appIcons");
-        let icon_path = icon_dir.join(app_name.to_owned() + &".png");
-        if icon_path.exists() {
-            return icon_path.to_str().unwrap().to_owned();
-        }
-        return String::from("");
-    }
-    return String::from("");
 }
 
 #[tauri::command]

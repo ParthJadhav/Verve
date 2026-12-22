@@ -3344,6 +3344,7 @@ name = "verve"
 version = "0.3.1"
 dependencies = [
  "auto-launch",
+ "base64",
  "chrono",
  "cocoa",
  "core-foundation",
@@ -3353,7 +3354,6 @@ dependencies = [
  "objc",
  "objc-foundation",
  "objc_id",
- "plist",
  "rust_search",
  "serde",
  "serde_json",

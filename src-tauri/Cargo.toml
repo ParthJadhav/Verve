@@ -19,7 +19,7 @@ serde = { version = "1.0", features = ["derive"] }
 tauri = { version = "1.2", features = ["fs-read-dir", "fs-read-file", "fs-write-file", "global-shortcut-all", "macos-private-api", "path-all", "protocol-asset", "system-tray", "window-center", "window-hide", "window-set-focus", "window-set-size", "window-set-skip-taskbar", "window-show"] }
 rust_search = "2.2.0"
 directories = "4.0.1"
-plist = "1"
+base64 = "0.13"
 strsim = "0.10.0"
 auto-launch = "0.4.0"
 window-vibrancy = "0.3.2"

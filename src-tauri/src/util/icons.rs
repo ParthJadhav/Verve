@@ -1,79 +1,84 @@
-use directories::ProjectDirs;
-use plist::Value;
-use rust_search::SearchBuilder;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    process::Command,
+use cocoa::{
+    base::{id, nil},
+    foundation::{NSPoint, NSRect, NSSize, NSString},
 };
+use objc::{class, msg_send, rc::autoreleasepool, sel, sel_impl};
+use std::sync::Mutex;
 
-fn convert_and_store_icons(icns_path: &str, app_name: &str) {
-    if let Some(proj_dirs) = ProjectDirs::from("com", "parth jadhav", "verve") {
-        let icon_dir = proj_dirs.config_dir().join("appIcons");
-        if fs::create_dir_all(&icon_dir).is_ok() {
-            let icns_path = Path::new(icns_path);
-            let png_path = icon_dir.join(app_name.to_owned() + &".png");
-            if icns_path.exists() {
-                convert_icns_to_png(icns_path.to_str().unwrap(), &png_path);
-            } else {
-                let icns_path = icns_path.to_str().unwrap();
-                let icns_path = &icns_path[..icns_path.len() - 5];
-                convert_icns_to_png(icns_path, &png_path);
-            }
+/// Rows show icons at 24 points; macOS doubles this on Retina displays.
+const POINTS: f64 = 32.0;
+const PNG: usize = 4; // NSBitmapImageFileTypePNG
+
+/// Returns the icon Finder shows for an app, file or folder as a data URL.
+#[tauri::command]
+pub async fn get_icon(path: String) -> Option<String> {
+    let png = tauri::async_runtime::spawn_blocking(move || finder_icon(&path))
+        .await
+        .ok()??;
+    Some(format!("data:image/png;base64,{}", base64::encode(png)))
+}
+
+fn finder_icon(path: &str) -> Option<Vec<u8>> {
+    // Keep AppKit image work off the UI thread, but on one thread at a time.
+    static APPKIT: Mutex<()> = Mutex::new(());
+    let _guard = APPKIT.lock().ok()?;
+
+    autoreleasepool(|| unsafe {
+        let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let path: id = msg_send![NSString::alloc(nil).init_str(path), autorelease];
+        let image: id = msg_send![workspace, iconForFile: path];
+        // Picks the best size the icon has, instead of its full 1024 pixels.
+        let mut rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(POINTS, POINTS));
+        let rect: *mut NSRect = &mut rect;
+        let bitmap: id = msg_send![image, CGImageForProposedRect: rect context: nil hints: nil];
+        if bitmap == nil {
+            return None;
+        }
+        let rep: id = msg_send![class!(NSBitmapImageRep), alloc];
+        let rep: id = msg_send![rep, initWithCGImage: bitmap];
+        let rep: id = msg_send![rep, autorelease];
+        let properties: id = msg_send![class!(NSDictionary), dictionary];
+        let data: id = msg_send![rep, representationUsingType: PNG properties: properties];
+        if data == nil {
+            return None;
+        }
+        let bytes: *const u8 = msg_send![data, bytes];
+        let length: usize = msg_send![data, length];
+        Some(std::slice::from_raw_parts(bytes, length).to_vec())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apps_folders_and_file_types_get_their_own_small_icons() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, "").unwrap();
+            path.to_str().unwrap().to_owned()
         };
-    }
-}
+        let icons = [
+            "/System/Applications/Calendar.app".to_owned(),
+            dir.path().to_str().unwrap().to_owned(),
+            file("notes.txt"),
+            file("archive.zip"),
+        ]
+        .map(|path| finder_icon(&path).unwrap());
 
-fn convert_icns_to_png(icns_path: &str, output_path: &PathBuf) {
-    if !output_path.exists() {
-        Command::new("sips")
-            .arg("-s")
-            .arg("format")
-            .arg("png")
-            .arg(icns_path)
-            .arg("--out")
-            .arg(output_path)
-            .spawn()
-            .expect("failed to execute process");
-    }
-}
-
-fn get_icon_path(app_path: &str) -> String {
-    let plist = Value::from_file(app_path.to_owned() + &"/Contents/Info.plist");
-    match plist {
-        Ok(plist) => {
-            let icon_path = plist.as_dictionary().unwrap().get("CFBundleIconFile");
-            if icon_path.is_some() {
-                let icon_path = icon_path.unwrap().as_string().unwrap();
-                return app_path.to_owned() + &"/Contents/Resources/" + icon_path + &".icns";
-            }
-
-            return String::from("");
-        }
-        Err(_) => {
-            return String::from("");
+        for (index, icon) in icons.iter().enumerate() {
+            assert!(icon.starts_with(b"\x89PNG"));
+            let width = u32::from_be_bytes(icon[16..20].try_into().unwrap());
+            assert!((32..=128).contains(&width), "{width}px");
+            assert!(!icons[..index].contains(icon), "icon {index} is a repeat");
         }
     }
-}
 
-pub fn convert_all_app_icons_to_png() {
-    let result: Vec<String> = SearchBuilder::default()
-        .location("/Applications")
-        .more_locations(vec![
-            "~/Applications",
-            "/System/Applications",
-            "/System/Applications/Utilities",
-        ])
-        .depth(1)
-        .ext(".app")
-        .ignore_case()
-        .build()
-        .collect();
-    for app_path in result {
-        let app_name = app_path.split("/").last().unwrap();
-        let icon_path = get_icon_path(&app_path);
-        if icon_path != "" {
-            convert_and_store_icons(&icon_path, app_name);
-        }
+    #[test]
+    fn a_deleted_file_does_not_crash_the_icon_lookup() {
+        finder_icon("/nowhere/at all.txt");
+        finder_icon("");
     }
 }

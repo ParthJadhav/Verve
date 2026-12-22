@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { getFileName, getTruncatedFilePath } from '../../../utils/path';
+  import { getDisplayName, getTruncatedFilePath } from '../../../utils/path';
   import { getIcon } from '../../../utils/icon';
-  export let filePath;
+  export let filePath: string;
   export let resultType: number;
   export let selected = false;
 </script>
@@ -18,21 +18,13 @@
   title={filePath}
 >
   <div class="resultContent">
-    {#await getIcon(getFileName(filePath).replace(/.app$/, ''))}
+    {#await getIcon(filePath)}
       <span class="icon" />
-    {:then { icon, fallbackIcon }}
-      <img
-        class="icon"
-        src={icon}
-        alt=""
-        on:error={event => {
-          // @ts-ignore
-          event.target.src = fallbackIcon;
-        }}
-      />
+    {:then icon}
+      <img class="icon" src={icon} alt="" />
     {/await}
     <p class="fileName">
-      {getFileName(filePath).replace(/.app$/, '')}
+      {getDisplayName(filePath)}
     </p>
   </div>
   {#if resultType == 2}

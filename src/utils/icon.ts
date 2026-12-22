@@ -1,38 +1,15 @@
-import { resolveResource, appDataDir, join } from '@tauri-apps/api/path';
-import { FALLBACK_ICON_SYMBOL, icons } from '../cache';
-import { convertFileSrc } from '@tauri-apps/api/tauri';
+import { resolveResource } from '@tauri-apps/api/path';
+import { convertFileSrc, invoke } from '@tauri-apps/api/tauri';
+import { icons } from '../cache';
 
-export const getIcon = async (app_name: string) => {
-  let icon = icons.get(app_name);
-  let fallbackIcon = icons.get(FALLBACK_ICON_SYMBOL);
+const loadIcon = async (path: string) =>
+  (await invoke<string | null>('get_icon', { path }).catch(() => null)) ??
+  convertFileSrc(await resolveResource('assets/default.svg'));
 
-  if (icon && fallbackIcon) {
-    return { icon, fallbackIcon };
-  }
-
-  if (!fallbackIcon) {
-    fallbackIcon = convertFileSrc(await resolveResource('assets/default.svg'));
-    icons.set(FALLBACK_ICON_SYMBOL, fallbackIcon);
-  }
-
-  let iconPath: string;
-  if (
-    [
-      'Migration Assistant',
-      'System Information',
-      'Calendar',
-      'System Settings',
-      'Photo Booth',
-      'AirPort Utility',
-    ].includes(app_name)
-  ) {
-    iconPath = await resolveResource(`assets/appIcons/${app_name}.app.png`);
-  } else {
-    const appDataDirPath = await appDataDir();
-    iconPath = await join(appDataDirPath, `appIcons/${app_name}.app.png`);
-  }
-
-  icon = convertFileSrc(iconPath);
-  icons.set(app_name, icon);
-  return { icon, fallbackIcon };
+// Finder's icon for an app, file or folder. Kept only while the launcher is
+// open, so an updated app shows its new icon the next time.
+export const getIcon = (path: string) => {
+  let icon = icons.get(path);
+  if (!icon) icons.set(path, (icon = loadIcon(path)));
+  return icon;
 };

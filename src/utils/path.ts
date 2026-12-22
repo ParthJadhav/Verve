@@ -2,6 +2,10 @@ const getFileName = (path: string) => {
   return path.split('/').pop();
 };
 
+// "Notes.app" reads as "Notes", while "whatsapp" and "my-app" stay whole.
+const getDisplayName = (path: string) =>
+  getFileName(path).replace(/\.app$/, '');
+
 const getTruncatedFilePath = (path: string) => {
   const pathArray = path.split('/');
   const fileName = pathArray.pop();
@@ -10,4 +14,4 @@ const getTruncatedFilePath = (path: string) => {
   return `${fileParentDir}/${fileDir}/${fileName}`;
 };
 
-export { getFileName, getTruncatedFilePath };
+export { getDisplayName, getTruncatedFilePath };
