@@ -39,6 +39,7 @@ fn main() {
             handle_input,
             cancel_file_search,
             launch_on_login,
+            util::shortcut::set_shortcut,
             ns_panel::init_ns_panel,
             ns_panel::show_app,
             ns_panel::hide_app
@@ -53,6 +54,7 @@ fn main() {
             Ok(())
         })
         .manage(ns_panel::State::default())
+        .manage(util::shortcut::ActiveShortcut::default())
         .system_tray(create_system_tray())
         .on_system_tray_event(|app, event| match event {
             SystemTrayEvent::MenuItemClick { id, .. } => match id.as_str() {

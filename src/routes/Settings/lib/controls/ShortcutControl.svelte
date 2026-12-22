@@ -1,104 +1,67 @@
 <script lang="ts">
-  import hotkeys from 'hotkeys-js';
   import { preferences, paths } from '../../../../cache';
   import { writeTextFile } from '@tauri-apps/api/fs';
-  import { listenForHotkey } from '../../../../main';
-  import { unregister } from '@tauri-apps/api/globalShortcut';
+  import { invoke } from '@tauri-apps/api/tauri';
+  import { formatShortcut, record } from '../recorder';
 
-  let shortcutArray: string[] = preferences.get('shortcut').split('+');
+  let shortcut: string = preferences.get('shortcut');
+  let recording = false;
+  let keys: string[] = [];
+  let rejected = false;
 
-  function updateShortcutPreference(newShortcut: string[]) {
-    if (newShortcut.join('+') === preferences.get('shortcut')) {
+  async function save(recorded: string[]) {
+    try {
+      // The old shortcut keeps working unless the new one is accepted.
+      shortcut = await invoke<string>('set_shortcut', {
+        shortcut: recorded.join('+'),
+      });
+    } catch {
+      rejected = true;
       return;
     }
-    const newShortcutString = newShortcut.join('+').replace('Meta', 'Command');
-    writeTextFile(
+    preferences.set('shortcut', shortcut);
+    await writeTextFile(
       `${paths.get('appDataDirPath')}/preferences.json`,
-      JSON.stringify(
-        {
-          ...Object.fromEntries(preferences),
-          shortcut: newShortcutString,
-        },
-        null,
-        4
-      )
-    ).then(() => {
-      unregister(preferences.get('shortcut')).then(() => {
-        preferences.set('shortcut', newShortcutString);
-        listenForHotkey(newShortcutString);
-      });
-    });
+      JSON.stringify(Object.fromEntries(preferences), null, 4)
+    );
   }
-  const modifiers = ['Meta', 'Control', 'Alt', 'Shift'];
-  async function recordShortcut() {
-    shortcutArray = [];
-    hotkeys.unbind();
-    hotkeys('*', { keyup: true }, function (event) {
-      if (event.type === 'keydown') {
-        if (shortcutArray.length < 3) {
-          if (shortcutArray.length === 0) {
-            if (modifiers.includes(event.key)) {
-              if (event.key === ' ') {
-                shortcutArray.push('Space');
-              } else {
-                shortcutArray.push(event.key);
-              }
-              shortcutArray = shortcutArray;
-            }
-          } else {
-            if (!modifiers.includes(event.key)) {
-              const key = event.code.startsWith('Key')
-                ? event.code.substring(3)
-                : event.code;
-              shortcutArray.push(key);
-              updateShortcutPreference(shortcutArray);
-              hotkeys.unbind();
-            } else {
-              if (event.key === ' ') {
-                shortcutArray.push('Space');
-              } else {
-                shortcutArray.push(event.key);
-              }
-            }
-            shortcutArray = shortcutArray.filter((value, index, self) => {
-              return self.indexOf(value) === index;
-            });
-          }
-        } else {
-          updateShortcutPreference(shortcutArray);
-          hotkeys.unbind();
-        }
-      }
-      if (event.type === 'keyup') {
-        if (shortcutArray.length === 1) {
-          shortcutArray = ['Command', 'Shift', 'G'];
-          updateShortcutPreference(shortcutArray);
-          hotkeys.unbind();
-        } else if (shortcutArray.length > 1) {
-          shortcutArray.pop();
-          shortcutArray = shortcutArray;
-        }
-      }
-    });
+
+  function handleKey(event: KeyboardEvent) {
+    if (!recording) return;
+    // Keep Escape from hiding the window and other keys from doing anything.
+    event.preventDefault();
+    event.stopPropagation();
+    const next = record(event);
+    if (next.kind === 'pending') {
+      keys = next.keys;
+      return;
+    }
+    recording = false;
+    if (next.kind === 'done') void save(next.keys);
   }
+
+  function startRecording() {
+    keys = [];
+    rejected = false;
+    recording = true;
+  }
+
+  $: label = recording
+    ? formatShortcut(keys) || 'Recording...'
+    : rejected
+    ? 'Not available'
+    : formatShortcut(shortcut.split('+'));
 </script>
+
+<svelte:window on:keydown|capture={handleKey} on:keyup|capture={handleKey} />
 
 <div class="shortcut-control">
   <p>Hotkey:</p>
   <input
     id="key-recorder"
     type="button"
-    value={shortcutArray.length > 0
-      ? shortcutArray
-          .map(key => key)
-          .join(' + ')
-          .replace('Meta', '⌘')
-          .replace('Command', '⌘')
-          .replace('Control', '⌃')
-          .replace('Alt', '⌥')
-          .replace('Shift', '⇧')
-      : 'Recording...'}
-    on:click={recordShortcut}
+    value={label}
+    on:click={startRecording}
   />
 </div>
 

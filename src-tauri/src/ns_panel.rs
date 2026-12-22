@@ -1,9 +1,7 @@
 use std::sync::{Mutex, Once};
 
 use objc_id::{Id, ShareId};
-use tauri::{
-    AppHandle, GlobalShortcutManager, Manager, PhysicalPosition, PhysicalSize, Window, Wry,
-};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Window, Wry};
 
 use cocoa::{
     appkit::{CGFloat, NSMainMenuWindowLevel, NSWindow, NSWindowCollectionBehavior},
@@ -18,6 +16,8 @@ use objc::{
     sel, sel_impl, Message,
 };
 use objc_foundation::INSObject;
+
+use crate::util::shortcut::{register, ActiveShortcut, DEFAULT_SHORTCUT};
 
 #[link(name = "Foundation", kind = "framework")]
 extern "C" {
@@ -112,30 +112,30 @@ macro_rules! nsstring_to_string {
 static INIT: Once = Once::new();
 static PANEL_LABEL: &str = "main";
 
+/// Turns the window into a panel and registers the shortcut that opens it.
+/// Returns the shortcut in use, which is the default when `shortcut` is unusable.
 #[tauri::command]
-pub fn init_ns_panel(app_handle: AppHandle<Wry>, window: Window<Wry>, shortcut: &str) {
-    INIT.call_once(|| {
-        set_state!(app_handle, panel, Some(create_ns_panel(&window)));
-        register_shortcut(app_handle, shortcut);
-    });
+pub fn init_ns_panel(
+    app_handle: AppHandle<Wry>,
+    window: Window<Wry>,
+    active: tauri::State<ActiveShortcut>,
+    shortcut: &str,
+) -> Option<String> {
+    INIT.call_once(|| set_state!(app_handle, panel, Some(create_ns_panel(&window))));
+    register(&app_handle, &active, shortcut)
+        .or_else(|| register(&app_handle, &active, DEFAULT_SHORTCUT))
 }
 
-fn register_shortcut(app_handle: AppHandle<Wry>, shortcut: &str) {
-    let mut shortcut_manager = app_handle.global_shortcut_manager();
+/// Shows the panel on the monitor with the cursor, or hides it.
+pub fn toggle(app_handle: &AppHandle<Wry>) {
     let window = app_handle.get_window(PANEL_LABEL).unwrap();
+    position_window_at_the_center_of_the_monitor_with_cursor(&window);
 
-    let panel = panel!(app_handle);
-    shortcut_manager
-        .register(shortcut, move || {
-            position_window_at_the_center_of_the_monitor_with_cursor(&window);
-
-            if panel.is_visible() {
-                hide_app(window.app_handle());
-            } else {
-                show_app(window.app_handle());
-            };
-        })
-        .unwrap();
+    if panel!(app_handle).is_visible() {
+        hide_app(app_handle.clone());
+    } else {
+        show_app(app_handle.clone());
+    }
 }
 
 #[tauri::command]

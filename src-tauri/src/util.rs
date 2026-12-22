@@ -2,6 +2,7 @@ mod calculator;
 mod icons;
 mod preferences;
 mod search;
+pub mod shortcut;
 
 extern crate directories;
 extern crate plist;

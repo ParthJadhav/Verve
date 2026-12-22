@@ -17,8 +17,7 @@
     "format:write": "prettier --write ."
   },
   "dependencies": {
-    "@tauri-apps/api": "^1.1.0",
-    "hotkeys-js": "^3.10.1"
+    "@tauri-apps/api": "^1.1.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^1.0.1",
