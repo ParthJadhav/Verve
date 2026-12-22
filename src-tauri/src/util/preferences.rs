@@ -1,6 +1,7 @@
+use super::shortcut::DEFAULT_SHORTCUT;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
-use std::fs;
+use std::{fs, path::Path};
 
 #[derive(Serialize, Deserialize)]
 struct Theme {
@@ -38,21 +39,27 @@ struct Preferences {
 
 pub fn create_preferences_if_missing() {
     if let Some(proj_dirs) = ProjectDirs::from("com", "parth jadhav", "verve") {
-        let preferences_path = proj_dirs.config_dir().join("preferences.json");
-        let theme_path = proj_dirs.config_dir().join("theme.json");
-        if !preferences_path.exists() {
-            let preference = Preferences {
-                shortcut: String::from("Command+Shift+G"),
-                launch_on_login: true,
-                menu_bar_icon: true,
-            };
-            let preference_text = serde_json::to_string(&preference).unwrap();
-            fs::write(preferences_path, &preference_text).unwrap();
-        }
-        if !theme_path.exists() {
-            let theme = Theme::default();
-            let theme_text = serde_json::to_string(&theme).unwrap();
-            fs::write(theme_path, &theme_text).unwrap();
-        }
+        let dir = proj_dirs.config_dir();
+        let preferences = Preferences {
+            shortcut: String::from(DEFAULT_SHORTCUT),
+            launch_on_login: true,
+            menu_bar_icon: true,
+        };
+        write_if_missing(&dir.join("preferences.json"), &preferences);
+        write_if_missing(&dir.join("theme.json"), &Theme::default());
+    }
+}
+
+/// Verve can run on its defaults, so an unwritable folder must not stop it.
+fn write_if_missing(path: &Path, value: &impl Serialize) {
+    if path.exists() {
+        return;
+    }
+    let result = path
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| fs::write(path, serde_json::to_string_pretty(value)?));
+    if let Err(error) = result {
+        eprintln!("Could not create {}: {error}", path.display());
     }
 }
