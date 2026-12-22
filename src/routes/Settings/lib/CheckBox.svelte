@@ -1,7 +1,7 @@
 <script lang="ts">
   export let id: string;
   export let isChecked: boolean;
-  export let onToggle: () => void;
+  export let onToggle: (event: MouseEvent) => void;
 </script>
 
 <label class="switch">

@@ -3,30 +3,15 @@
 mod ns_panel;
 mod util;
 
-use tauri::{
-    CustomMenuItem, Manager, SystemTray, SystemTrayEvent, SystemTrayMenu, SystemTrayMenuItem,
-};
+use tauri::Manager;
 
 #[allow(unused_imports)]
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 
 use util::{
-    cancel_file_search, create_preferences_if_missing, handle_input, launch_on_login, open_command,
+    cancel_file_search, create_preferences_if_missing, handle_input, launch_on_login,
+    menu_bar::show_menu_bar_icon, menu_bar_icon_enabled, open_command,
 };
-
-fn create_system_tray() -> SystemTray {
-    let quit = CustomMenuItem::new("Quit".to_string(), "Quit");
-    let show = CustomMenuItem::new("Show".to_string(), "Show");
-    let hide = CustomMenuItem::new("Hide".to_string(), "Hide");
-    let preferences = CustomMenuItem::new("Preferences".to_string(), "Preferences");
-    let tray_menu = SystemTrayMenu::new()
-        .add_item(show)
-        .add_item(hide)
-        .add_item(preferences)
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(quit);
-    SystemTray::new().with_menu(tray_menu)
-}
 
 fn main() {
     create_preferences_if_missing();
@@ -38,6 +23,7 @@ fn main() {
             cancel_file_search,
             launch_on_login,
             util::shortcut::set_shortcut,
+            util::menu_bar::show_menu_bar_icon,
             ns_panel::init_ns_panel,
             ns_panel::show_app,
             ns_panel::hide_app
@@ -49,35 +35,14 @@ fn main() {
             apply_vibrancy(&window, NSVisualEffectMaterial::HudWindow, None, Some(10.0))
                 .expect("Unsupported platform! 'apply_vibrancy' is only supported on macOS");
             window.hide().unwrap();
+            if menu_bar_icon_enabled() {
+                show_menu_bar_icon(app.handle(), true)?;
+            }
             Ok(())
         })
         .manage(ns_panel::State::default())
         .manage(util::shortcut::ActiveShortcut::default())
-        .system_tray(create_system_tray())
-        .on_system_tray_event(|app, event| match event {
-            SystemTrayEvent::MenuItemClick { id, .. } => match id.as_str() {
-                "Hide" => {
-                    let window = app.get_window("main").unwrap();
-                    window.hide().unwrap();
-                }
-                "Show" => {
-                    let window = app.get_window("main").unwrap();
-                    window.show().unwrap();
-                    window.center().unwrap();
-                }
-                "Preferences" => {
-                    let window = app.get_window("main").unwrap();
-                    window.emit("PreferencesClicked", Some("Yes")).unwrap();
-                    window.show().unwrap();
-                    window.center().unwrap();
-                }
-                "Quit" => {
-                    std::process::exit(0);
-                }
-                _ => {}
-            },
-            _ => {}
-        })
+        .manage(util::menu_bar::MenuBarIcon::default())
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

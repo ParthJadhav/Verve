@@ -1,5 +1,6 @@
 mod calculator;
 pub mod icons;
+pub mod menu_bar;
 mod preferences;
 mod search;
 pub mod shortcut;
@@ -8,7 +9,7 @@ use auto_launch::AutoLaunchBuilder;
 use calculator::calculate;
 use std::{process::Command, time::Instant};
 
-pub use preferences::create_preferences_if_missing;
+pub use preferences::{create_preferences_if_missing, menu_bar_icon_enabled};
 use search::{search_apps, search_files};
 
 pub enum ResultType {

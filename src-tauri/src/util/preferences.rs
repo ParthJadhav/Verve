@@ -50,6 +50,20 @@ pub fn create_preferences_if_missing() {
     }
 }
 
+/// Read here rather than in the page, so a hidden icon never flashes at launch.
+pub fn menu_bar_icon_enabled() -> bool {
+    ProjectDirs::from("com", "parth jadhav", "verve")
+        .and_then(|dirs| fs::read(dirs.config_dir().join("preferences.json")).ok())
+        .map_or(true, |text| menu_bar_icon(&text))
+}
+
+/// Only an explicit `false` hides the icon.
+fn menu_bar_icon(preferences: &[u8]) -> bool {
+    serde_json::from_slice(preferences).map_or(true, |saved: serde_json::Value| {
+        saved["menu_bar_icon"] != false
+    })
+}
+
 /// Verve can run on its defaults, so an unwritable folder must not stop it.
 fn write_if_missing(path: &Path, value: &impl Serialize) {
     if path.exists() {
@@ -61,5 +75,19 @@ fn write_if_missing(path: &Path, value: &impl Serialize) {
         .and_then(|()| fs::write(path, serde_json::to_string_pretty(value)?));
     if let Err(error) = result {
         eprintln!("Could not create {}: {error}", path.display());
+    }
+}
+
+#[test]
+fn only_an_explicit_choice_hides_the_menu_bar_icon() {
+    assert!(!menu_bar_icon(br#"{"menu_bar_icon": false}"#));
+    for text in [
+        &br#"{"menu_bar_icon": true}"#[..],
+        b"{}",
+        b"[]",
+        b"",
+        b"{,}",
+    ] {
+        assert!(menu_bar_icon(text));
     }
 }

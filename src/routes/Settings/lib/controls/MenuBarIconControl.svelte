@@ -2,25 +2,17 @@
   import Slider from '../CheckBox.svelte';
   import { preferences, paths } from '../../../../cache';
   import { writeTextFile } from '@tauri-apps/api/fs';
+  import { invoke } from '@tauri-apps/api/tauri';
   export let menuBarIcon: boolean = false;
 
-  function updateMenuBarIconPreference() {
-    const checkBox = document.getElementById(
-      'menu-bar-icon-checkbox'
-    ) as HTMLInputElement;
-    if (preferences.get('menu_bar_icon') === checkBox.checked) {
-      console.log('No change in menu bar icon preference');
-      return;
-    }
-    preferences.set('menu_bar_icon', checkBox.checked);
-    writeTextFile(
+  async function updateMenuBarIconPreference(event: MouseEvent) {
+    const visible = (event.currentTarget as HTMLInputElement).checked;
+    preferences.set('menu_bar_icon', visible);
+    await invoke('show_menu_bar_icon', { visible });
+    await writeTextFile(
       `${paths.get('appDataDirPath')}/preferences.json`,
       JSON.stringify(Object.fromEntries(preferences), null, 4)
-    ).then(() => {
-      console.log('Updated launch at login preference');
-      // make it work
-      // invoke("toggle-menu_bar_icon", { enable: checkBox.checked });
-    });
+    );
   }
 </script>
 
