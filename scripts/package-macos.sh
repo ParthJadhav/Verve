@@ -22,6 +22,10 @@ dmg="src-tauri/target/verve_${arch}.dmg"
 # Tauri signs the bundle with the hardened runtime when APPLE_SIGNING_IDENTITY is set.
 yarn tauri build --target "$target"
 codesign --verify --deep --strict --verbose=2 "$app"
+# Without this, macOS blocks "Launch at login" in a hardened app.
+codesign --display --entitlements - --xml "$app" 2>/dev/null |
+  grep 'com.apple.security.automation.apple-events' >/dev/null ||
+  { echo "Missing the Apple Events entitlement" >&2; exit 1; }
 
 rm -f "$dmg" "${bundle}/verve_${arch}.dmg"
 create-dmg --volname Verve --volicon './src-tauri/icons/icon.icns' \
