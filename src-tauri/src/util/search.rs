@@ -5,30 +5,97 @@ use strsim::jaro_winkler;
 
 const MAX_RESULTS: usize = 5;
 
+/// How a name matched, best first. Ties are ordered by similarity.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Start,
+    Initials, // "ss" for System Settings
+    Contains,
+    Words, // "vscode" for Visual Studio Code
+}
+
+fn file_match(name: &str, query: &str) -> Option<Kind> {
+    name.to_lowercase()
+        .contains(query)
+        .then_some(Kind::Contains)
+}
+
+fn app_match(name: &str, query: &str) -> Option<Kind> {
+    let lower = name.to_lowercase();
+    if lower.starts_with(query) {
+        return Some(Kind::Start);
+    }
+    // Leave sums and conversions such as "10 km" to the calculator.
+    let letters: Vec<char> = query.chars().filter(|c| !c.is_whitespace()).collect();
+    let abbreviation = letters.len() > 1
+        && letters[0].is_alphabetic()
+        && letters.iter().all(|c| c.is_alphanumeric());
+    let words = if abbreviation { words(name) } else { vec![] };
+    if !words.is_empty() && words.iter().map(|word| &word[0]).eq(&letters) {
+        return Some(Kind::Initials);
+    }
+    if lower.contains(query) {
+        return Some(Kind::Contains);
+    }
+    starts_of_words(&words, &letters).then_some(Kind::Words)
+}
+
+/// Splits on punctuation and inside names such as `QuickTime`, in lowercase.
+fn words(name: &str) -> Vec<Vec<char>> {
+    let mut words: Vec<Vec<char>> = vec![];
+    let mut previous = ' ';
+    for c in name.chars() {
+        if c.is_alphanumeric() {
+            let new_word =
+                !previous.is_alphanumeric() || (c.is_uppercase() && previous.is_lowercase());
+            if new_word {
+                words.push(vec![]);
+            }
+            words.last_mut().unwrap().extend(c.to_lowercase());
+        }
+        previous = c;
+    }
+    words
+}
+
+/// Whether `letters` can be split, in order, into the starts of some `words`.
+fn starts_of_words(words: &[Vec<char>], letters: &[char]) -> bool {
+    letters.is_empty()
+        || words.iter().enumerate().any(|(index, word)| {
+            let shared = word.iter().zip(letters).take_while(|(a, b)| a == b);
+            (1..=shared.count()).any(|n| starts_of_words(&words[index + 1..], &letters[n..]))
+        })
+}
+
 fn best_matches(input: &str, paths: impl Iterator<Item = String>, apps: bool) -> Vec<String> {
-    let query = input.to_lowercase();
+    let query = input.trim().to_lowercase();
+    if query.is_empty() {
+        return vec![];
+    }
     // Bound memory without limiting the candidate set before scoring.
-    let mut best: Vec<(f64, String)> = Vec::with_capacity(MAX_RESULTS + 1);
+    let mut best: Vec<(Kind, f64, String)> = Vec::with_capacity(MAX_RESULTS + 1);
     for path in paths {
         let p = Path::new(&path);
         let name = if apps { p.file_stem() } else { p.file_name() };
         let Some(name) = name.and_then(|s| s.to_str()) else {
             continue;
         };
-        let name = name.to_lowercase();
-        if !name.contains(&query) {
-            continue;
-        }
-        let score = jaro_winkler(&name, &query);
-        let index = best.partition_point(|(other, existing)| {
-            *other > score || (*other == score && existing < &path)
+        let kind = if apps {
+            app_match(name, &query)
+        } else {
+            file_match(name, &query)
+        };
+        let Some(kind) = kind else { continue };
+        let score = jaro_winkler(&name.to_lowercase(), &query);
+        let index = best.partition_point(|(other_kind, other, existing)| {
+            (*other_kind, -other, existing) < (kind, -score, &path)
         });
         if index < MAX_RESULTS {
-            best.insert(index, (score, path));
+            best.insert(index, (kind, score, path));
             best.truncate(MAX_RESULTS);
         }
     }
-    best.into_iter().map(|(_, path)| path).collect()
+    best.into_iter().map(|(_, _, path)| path).collect()
 }
 
 pub fn search_apps(input: &str, locations: &[&str]) -> Vec<String> {
@@ -152,5 +219,44 @@ mod tests {
             ),
             ["X (Beta).app"]
         );
+    }
+
+    fn apps(query: &str) -> Vec<String> {
+        let names = [
+            "Visual Studio Code",
+            "System Settings",
+            "Passwords",
+            "Messages",
+            "Google Chrome",
+            "QuickTime Player",
+            "1Password 7",
+            "Code Notes",
+        ];
+        best_matches(query, names.map(String::from).into_iter(), true)
+    }
+
+    #[test]
+    fn apps_are_found_by_initials_and_starts_of_words() {
+        for (query, first) in [
+            ("vsc", "Visual Studio Code"),
+            ("vscode", "Visual Studio Code"),
+            ("vs code", "Visual Studio Code"),
+            ("gchrome", "Google Chrome"),
+            ("qtp", "QuickTime Player"),
+            ("ss", "System Settings"), // ahead of the "ss" inside Messages
+            ("code", "Code Notes"),
+            ("pass", "Passwords"),
+        ] {
+            assert_eq!(apps(query)[0], first, "{query}");
+        }
+        assert_eq!(apps("ss").len(), 4);
+        assert_eq!(apps("ual"), ["Visual Studio Code"]);
+    }
+
+    #[test]
+    fn abbreviations_do_not_hide_calculations_or_match_loosely() {
+        for query in ["17", "1+7", "vz", "cg", "10 km to m", " "] {
+            assert!(apps(query).is_empty(), "{query}");
+        }
     }
 }
