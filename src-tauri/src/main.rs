@@ -1,7 +1,7 @@
 #![warn(clippy::nursery, clippy::pedantic)]
 
-mod util;
 mod ns_panel;
+mod util;
 
 use tauri::{
     CustomMenuItem, Manager, SystemTray, SystemTrayEvent, SystemTrayMenu, SystemTrayMenuItem,
@@ -11,8 +11,8 @@ use tauri::{
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 
 use util::{
-    cancel_file_search, convert_all_app_icons_to_png, create_preferences_if_missing, get_icon, handle_input,
-    launch_on_login, open_command,
+    cancel_file_search, convert_all_app_icons_to_png, create_preferences_if_missing, get_icon,
+    handle_input, launch_on_login, open_command,
 };
 
 fn create_system_tray() -> SystemTray {

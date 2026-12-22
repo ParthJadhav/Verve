@@ -74,6 +74,13 @@ To get Verve set up on your machine, you'll need to have Rust and Yarn installed
 
 If you encounter any issues, try running `yarn tauri build` after installing dependencies.
 
+Before opening a pull request, run the checks CI runs:
+
+```bash
+yarn format:check && yarn run check && yarn test && yarn build
+cd src-tauri && cargo fmt --check && cargo test
+```
+
 ## 🛠️ Building for Production
 
 ### Adding Targets
