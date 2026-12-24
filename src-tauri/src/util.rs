@@ -6,7 +6,7 @@ pub mod preferences;
 mod search;
 pub mod shortcut;
 
-use auto_launch::AutoLaunchBuilder;
+use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 use calculator::calculate;
 use std::{process::Command, time::Instant};
 
@@ -58,14 +58,25 @@ pub fn open_command(path: &str) {
         .expect("failed to execute process");
 }
 
-#[tauri::command]
-pub fn launch_on_login(enable: bool) -> bool {
+fn auto_launch() -> AutoLaunch {
     let executable = std::env::current_exe().unwrap_or_default();
-    let auto = AutoLaunchBuilder::new()
+    AutoLaunchBuilder::new()
         .set_app_name("verve")
         .set_app_path(login_item::bundle_path(&executable))
         .build()
-        .unwrap();
+        .unwrap()
+}
+
+/// Only asks macOS, so nothing changes. Runs off the main thread because the
+/// answer can wait for a permission prompt.
+#[tauri::command(async)]
+pub fn is_login_item() -> bool {
+    auto_launch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn launch_on_login(enable: bool) -> bool {
+    let auto = auto_launch();
 
     if enable {
         match auto.enable() {

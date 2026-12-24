@@ -14,6 +14,19 @@ export const parseSettings = (text: string): Record<string, unknown> => {
   return {};
 };
 
+// Like the app, only an explicit `false` hides the menu bar icon. A missing
+// choice about starting at login stays missing: it is applied at every launch,
+// so filling it in could add a login item nobody asked for.
+export const completePreferences = (saved: Record<string, unknown>) => {
+  const preferences: Record<string, unknown> = {
+    ...saved,
+    menu_bar_icon: saved.menu_bar_icon !== false,
+  };
+  if (typeof saved.launch_on_login !== 'boolean')
+    delete preferences.launch_on_login;
+  return preferences;
+};
+
 const THEME_KEYS = [
   'primary_bg_color',
   'secondary_bg_color',

@@ -73,12 +73,17 @@ class Element extends EventTarget {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-// `saved` is what preferences.json holds. `replies` are the results of Verve's
-// own commands, and can be changed while the app runs.
-const launch = async (saved = {}, replies: Record<string, unknown> = {}) => {
+// `saved` is what preferences.json holds, or its text when that is not valid.
+// `replies` are the results of Verve's own commands, or promises of them, and
+// can be changed while the app runs.
+const launch = async (
+  saved: object | string = {},
+  replies: Record<string, unknown> = {}
+) => {
   const root = new Element('div');
   const calls: string[] = [];
   const logins: boolean[] = [];
+  const icons: boolean[] = [];
   const document = Object.assign(new EventTarget(), {
     createElement: (name: string) => new Element(name),
     createTextNode: (data: string) => new Element('#text', data),
@@ -93,18 +98,30 @@ const launch = async (saved = {}, replies: Record<string, unknown> = {}) => {
         __windows: [{ label: 'main' }],
         __currentWindow: { label: 'main' },
       },
-      __TAURI_IPC__: async ({ cmd, callback, message, enable }: any) => {
+      __TAURI_IPC__: async ({
+        cmd,
+        callback,
+        message,
+        enable,
+        visible,
+      }: any) => {
         calls.push(message?.data?.cmd?.type ?? cmd);
         if (cmd === 'launch_on_login') logins.push(enable);
+        if (cmd === 'show_menu_bar_icon') icons.push(visible);
         if (message?.cmd === 'writeFile')
           saved = JSON.parse(Buffer.from(message.contents).toString());
         const reply = {
           handle_input: [['/Applications/Safari.app'], 0, 1],
           // Theme colours are missing from it, which leaves the defaults.
-          tauri: message?.cmd === 'readTextFile' ? JSON.stringify(saved) : null,
+          tauri:
+            message?.cmd !== 'readTextFile'
+              ? null
+              : typeof saved === 'string'
+              ? saved
+              : JSON.stringify(saved),
           ...replies,
         }[cmd as string];
-        window[`_${callback}`](reply ?? null);
+        window[`_${callback}`]((await reply) ?? null);
       },
     }
   );
@@ -128,9 +145,12 @@ const launch = async (saved = {}, replies: Record<string, unknown> = {}) => {
     calls,
     // Each request to turn start at login on or off.
     logins,
+    // Each request to show or hide the menu bar icon.
+    icons,
     press,
     saved: () => saved as Record<string, unknown>,
     startsAtLogin: () => checkBox('launch-on-login-checkbox').checked,
+    showsIcon: () => checkBox('menu-bar-icon-checkbox').checked,
     // Like a browser, a click changes the box before anything hears about it.
     click: async (id: string) => {
       const input = checkBox(id);
@@ -305,4 +325,71 @@ test('later launches stay hidden and set up start at login', async () => {
   assert.ok(!app.calls.includes('show_app'));
   assert.equal(app.text(), 'verve.app');
   assert.deepEqual(app.logins, [true]);
+});
+
+// What Verve finds when preferences.json was edited by hand.
+const INCOMPLETE = {
+  'a trailing comma': '{"launch_on_login": false, "menu_bar_icon": false,}',
+  'missing keys': '{"shortcut": "Alt+Space"}',
+  'values that are not booleans':
+    '{"launch_on_login": "true", "menu_bar_icon": null}',
+};
+
+for (const [mistake, text] of Object.entries(INCOMPLETE)) {
+  test(`one click hides the menu bar icon after ${mistake}`, async () => {
+    const app = await launch(text);
+    await app.openSettings();
+    assert.equal(app.showsIcon(), true);
+    await app.click('menu-bar-icon-checkbox');
+    assert.equal(app.showsIcon(), false);
+    assert.deepEqual(app.icons, [false]);
+    assert.equal(app.saved().menu_bar_icon, false);
+  });
+
+  test(`start at login shows what the Mac does after ${mistake}`, async () => {
+    const replies = { is_login_item: true, launch_on_login: true };
+    const app = await launch(text, replies);
+    await app.openSettings();
+    assert.equal(app.startsAtLogin(), true);
+
+    // Saving something else must not turn what the Mac does into a choice.
+    await app.click('menu-bar-icon-checkbox');
+    assert.ok(!('launch_on_login' in app.saved()));
+
+    // It can be changed in System Settings while Verve runs.
+    replies.is_login_item = false;
+    await app.blur();
+    await app.openSettings();
+    assert.equal(app.startsAtLogin(), false);
+    assert.deepEqual(app.logins, []);
+
+    await app.click('launch-on-login-checkbox');
+    assert.equal(app.startsAtLogin(), true);
+    assert.deepEqual(app.logins, [true]);
+    assert.equal(app.saved().launch_on_login, true);
+  });
+}
+
+test('a slow answer from the Mac does not undo a click', async () => {
+  let answer = (_: boolean) => {};
+  const app = await launch('', {
+    is_login_item: new Promise<boolean>(resolve => (answer = resolve)),
+    launch_on_login: true,
+  });
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), false);
+  await app.click('launch-on-login-checkbox');
+  await app.click('launch-on-login-checkbox');
+  answer(true);
+  await settle();
+  assert.equal(app.startsAtLogin(), false);
+  assert.deepEqual(app.logins, [true, false]);
+});
+
+test('a saved start at login choice is not checked against the Mac', async () => {
+  const app = await launch({ launch_on_login: false }, { is_login_item: true });
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), false);
+  assert.deepEqual(app.logins, [false]);
+  assert.ok(!app.calls.includes('is_login_item'));
 });

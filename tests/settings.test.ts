@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { parseSettings, themeVariables } from '../src/settings.ts';
+import {
+  completePreferences,
+  parseSettings,
+  themeVariables,
+} from '../src/settings.ts';
 import {
   formatShortcut,
   record,
@@ -24,6 +28,31 @@ test('a mistake in a settings file reads as no settings', () => {
   for (const text of ['', '{"primary_bg_color": "#000",}', '[]', 'null', '1'])
     assert.deepEqual(parseSettings(text), {}, text);
   assert.deepEqual(parseSettings('{"a": 1}'), { a: 1 });
+});
+
+test('the menu bar icon shows unless it was explicitly hidden', () => {
+  const shown = (saved: Record<string, unknown>) =>
+    completePreferences(saved).menu_bar_icon;
+  assert.equal(shown({}), true);
+  for (const value of [true, null, 0, 'false'])
+    assert.equal(shown({ menu_bar_icon: value }), true, String(value));
+  assert.equal(shown({ menu_bar_icon: false }), false);
+});
+
+test('only a real start at login choice is kept', () => {
+  assert.ok(!('launch_on_login' in completePreferences({})));
+  for (const value of [null, 1, 'true'])
+    assert.ok(
+      !('launch_on_login' in completePreferences({ launch_on_login: value })),
+      String(value)
+    );
+  for (const value of [true, false]) {
+    const saved = { shortcut: 'F5', launch_on_login: value, other: 1 };
+    assert.deepEqual(completePreferences(saved), {
+      ...saved,
+      menu_bar_icon: true,
+    });
+  }
 });
 
 test('every colour in a published theme is applied', () => {
