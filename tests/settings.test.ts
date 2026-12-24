@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import {
-  completePreferences,
-  parseSettings,
-  themeVariables,
-} from '../src/settings.ts';
+import * as settings from '../src/settings.ts';
+import { parseSettings, themeVariables } from '../src/settings.ts';
 import {
   formatShortcut,
   record,
@@ -31,6 +28,7 @@ test('a mistake in a settings file reads as no settings', () => {
 });
 
 test('the menu bar icon shows unless it was explicitly hidden', () => {
+  const { completePreferences } = settings;
   const shown = (saved: Record<string, unknown>) =>
     completePreferences(saved).menu_bar_icon;
   assert.equal(shown({}), true);
@@ -40,6 +38,7 @@ test('the menu bar icon shows unless it was explicitly hidden', () => {
 });
 
 test('only a real start at login choice is kept', () => {
+  const { completePreferences } = settings;
   assert.ok(!('launch_on_login' in completePreferences({})));
   for (const value of [null, 1, 'true'])
     assert.ok(

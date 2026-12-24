@@ -86,10 +86,20 @@ fn start_at_login_uses_the_running_app() {
     }
 }
 
+/// Used only when the app has no such command, so that the test below fails
+/// instead of keeping this file from compiling.
+#[allow(dead_code)]
+fn is_login_item() -> bool {
+    panic!("Verve cannot tell whether it is a login item")
+}
+
 #[test]
 fn checking_for_a_login_item_changes_nothing() {
+    #[allow(unused_imports)]
+    use util::*;
+
     if let Ok(listed) = env::var("IS_LOGIN_ITEM") {
-        assert_eq!(util::is_login_item().to_string(), listed);
+        assert_eq!(is_login_item().to_string(), listed);
         return;
     }
     let root = tempfile::tempdir().unwrap();
