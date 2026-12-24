@@ -29,3 +29,18 @@ fn decomposed_app_names_match_composed_queries() {
         );
     }
 }
+
+#[test]
+fn decomposed_app_names_rank_by_their_better_form() {
+    let root = tempfile::tempdir().unwrap();
+    // École
+    let app = root.path().join("E\u{301}cole.app");
+    std::fs::create_dir(&app).unwrap();
+    for name in ["Messages", "Reminders", "Preview", "News", "Freeform"] {
+        std::fs::create_dir(root.path().join(format!("{name}.app"))).unwrap();
+    }
+    for query in ["e", "\u{e9}"] {
+        let found = search_apps(query, &[root.path().to_str().unwrap()]);
+        assert_eq!(found[0], app.to_str().unwrap(), "{query}");
+    }
+}

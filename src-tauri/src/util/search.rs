@@ -69,10 +69,11 @@ fn starts_of_words(words: &[Vec<char>], letters: &[char]) -> bool {
 }
 
 fn best_matches(input: &str, paths: impl Iterator<Item = String>, apps: bool) -> Vec<String> {
-    let query = input.trim().nfc().collect::<String>().to_lowercase();
+    let query = input.trim().to_lowercase();
     if query.is_empty() {
         return vec![];
     }
+    let composed_query = input.trim().nfc().collect::<String>().to_lowercase();
     let matches = if apps { app_match } else { file_match };
     // Bound memory without limiting the candidate set before scoring.
     let mut best: Vec<(Kind, f64, String)> = Vec::with_capacity(MAX_RESULTS + 1);
@@ -83,14 +84,19 @@ fn best_matches(input: &str, paths: impl Iterator<Item = String>, apps: bool) ->
             continue;
         };
         // Finder stores "é" as "e" plus an accent, while keyboards type one character.
-        // Fall back to the stored name so "cafe" still finds such a "Café".
+        // Also compare as stored and typed, so "cafe" still finds such a "Café",
+        // and keep the better match.
         let composed: String = name.nfc().collect();
-        let (name, kind) = match matches(&composed, &query) {
-            None if composed != name => (name, matches(name, &query)),
-            kind => (composed.as_str(), kind),
+        let ranks = [(name, &query), (&composed, &composed_query)]
+            .into_iter()
+            .filter_map(|(name, query)| {
+                let kind = matches(name, query)?;
+                Some((kind, jaro_winkler(&name.to_lowercase(), query)))
+            });
+        let better = ranks.reduce(|a, b| if (b.0, -b.1) < (a.0, -a.1) { b } else { a });
+        let Some((kind, score)) = better else {
+            continue;
         };
-        let Some(kind) = kind else { continue };
-        let score = jaro_winkler(&name.to_lowercase(), &query);
         let index = best.partition_point(|(other_kind, other, existing)| {
             (*other_kind, -other, existing) < (kind, -score, &path)
         });

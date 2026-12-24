@@ -36,3 +36,9 @@ fn composed_file_names_match_decomposed_queries() {
 fn unaccented_queries_still_match_decomposed_file_names() {
     assert_found("Cafe\u{301}.pdf", "cafe");
 }
+
+#[test]
+fn partial_decomposed_queries_still_match_decomposed_file_names() {
+    // "tiê" is typed on the way to Tiếng, whose "ế" is stored as "e" plus two accents.
+    assert_found("Tie\u{302}\u{301}ng.pdf", "tie\u{302}");
+}
