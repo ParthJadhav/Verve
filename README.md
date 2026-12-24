@@ -6,11 +6,11 @@
 
 ![Verve App Logo](./docs/Banner-Image.png)
 
-Verve is a lightweight and blazingly fast launcher for accessing and opening applications, files and documents. It serves as a replacement for popular tools such as Spotlight, Raycast, and Alfred, and is written in the Rust programming language using the Tauri Framework.
+Verve is a lightweight and blazingly fast macOS launcher for accessing and opening applications, files and documents. It serves as a replacement for popular tools such as Spotlight, Raycast, and Alfred, and is written in the Rust programming language using the Tauri Framework.
 
 🚧 Despite being in the early stages of development, Verve is already showing great promise as a reliable and efficient tool for organizing and accessing important information on your computer. We are actively seeking contributors to help us continue improving and expanding the capabilities of Verve. If you are interested in getting involved and making a positive impact on this exciting project, we welcome your participation.
 
-#### [📥 Download Verve](#📥-downloading)
+#### [📥 Download Verve](https://github.com/ParthJadhav/verve/releases/latest)
 
 ## ⛰️ Preview
 
@@ -23,9 +23,16 @@ Verve is a lightweight and blazingly fast launcher for accessing and opening app
 
 <img src="https://user-images.githubusercontent.com/42001064/210351599-bc19bd5b-2872-4bed-80fc-b687508a6faa.png" alt="drawing" width="620"/>
 
+- Do calculations and conversions in plain language, such as `15:00 IST to UTC`
+- See the Finder icon of every app, file and folder in the results
+- Find apps by their initials, such as `vsc` for Visual Studio Code
+- Search files by typing `/` and a name, then pressing Return
+
 ## 📥 Downloading
 
-To download Verve, visit the [releases section](https://github.com/ParthJadhav/verve/releases) of the project's repository on GitHub. There, you will find the latest version of the app available for download in the form of a DMG file. Simply click on the download link and follow the prompts to install the app on your computer.
+Download a DMG file from the [latest release](https://github.com/ParthJadhav/verve/releases/latest), open it and follow the prompts to install the app on your computer.
+
+Pick the DMG with `aarch64` in its name for Apple Silicon, or `x86_64` for Intel.
 
 📌 It's worth noting that the default shortcut for opening Verve is `CMD + Shift + G`, and this can be changed from the preferences section within the app. This allows you to customize the app to your specific needs and preferences, making it even more convenient and easy to use.
 
@@ -44,9 +51,7 @@ Contributions would be amazing 👆
 ## 💫 Upcoming Features
 
 - Extension support [Linked Issue](https://github.com/ParthJadhav/verve/issues/13)
-- Add a calculator feature that allows users to perform calculations and conversions using natural language input [Linked Issue](https://github.com/ParthJadhav/verve/issues/2)
 - Add a scroll feature to display all search results [Linked Issue](https://github.com/ParthJadhav/verve/issues/3)
-- Replace icons with generic extension-based icons [Linked Issue](https://github.com/ParthJadhav/verve/issues/4)
 - Create a Homebrew package for easy installation [Linked Issue](https://github.com/ParthJadhav/verve/issues/5)
 - Implement an algorithm to search within Preferences [Linked Issue](https://github.com/ParthJadhav/verve/issues/8)
 - Allow users to change the full search path [Linked Issue](https://github.com/ParthJadhav/verve/issues/9)
