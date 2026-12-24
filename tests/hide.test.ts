@@ -78,6 +78,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 const launch = async (saved = {}, replies: Record<string, unknown> = {}) => {
   const root = new Element('div');
   const calls: string[] = [];
+  const logins: boolean[] = [];
   const document = Object.assign(new EventTarget(), {
     createElement: (name: string) => new Element(name),
     createTextNode: (data: string) => new Element('#text', data),
@@ -92,8 +93,9 @@ const launch = async (saved = {}, replies: Record<string, unknown> = {}) => {
         __windows: [{ label: 'main' }],
         __currentWindow: { label: 'main' },
       },
-      __TAURI_IPC__: async ({ cmd, callback, message }: any) => {
+      __TAURI_IPC__: async ({ cmd, callback, message, enable }: any) => {
         calls.push(message?.data?.cmd?.type ?? cmd);
+        if (cmd === 'launch_on_login') logins.push(enable);
         if (message?.cmd === 'writeFile')
           saved = JSON.parse(Buffer.from(message.contents).toString());
         const reply = {
@@ -124,6 +126,8 @@ const launch = async (saved = {}, replies: Record<string, unknown> = {}) => {
 
   return {
     calls,
+    // Each request to turn start at login on or off.
+    logins,
     press,
     saved: () => saved as Record<string, unknown>,
     startsAtLogin: () => checkBox('launch-on-login-checkbox').checked,
@@ -249,4 +253,56 @@ test('start at login follows the switch when nothing fails', async () => {
   await app.click('launch-on-login-checkbox');
   assert.equal(app.startsAtLogin(), true);
   assert.equal(app.saved().launch_on_login, true);
+});
+
+test('the first launch opens Verve once and says how to open it again', async () => {
+  const app = await launch(
+    { launch_on_login: true },
+    { first_launch: true, init_ns_panel: 'Command+Shift+G' }
+  );
+  assert.equal(app.calls.filter(call => call === 'show_app').length, 1);
+  assert.equal(app.text(), 'Press ⌘⇧G to open Verve any time');
+  // macOS asks for permission, which would take focus and hide the window.
+  assert.deepEqual(app.logins, []);
+
+  await app.blur();
+  assert.equal(app.text(), 'verve.app');
+  assert.deepEqual(app.logins, [true]);
+  await app.blur();
+  assert.deepEqual(app.logins, [true]);
+  assert.equal(app.calls.filter(call => call === 'show_app').length, 1);
+});
+
+test('the first launch names the shortcut that was registered', async () => {
+  const other = await launch(
+    {},
+    { first_launch: true, init_ns_panel: 'Alt+Space' }
+  );
+  assert.equal(other.text(), 'Press ⌥Space to open Verve any time');
+
+  const none = await launch({}, { first_launch: true, init_ns_panel: null });
+  assert.ok(none.calls.includes('show_app'));
+  assert.equal(none.text(), 'verve.app');
+});
+
+test('start at login stays off when it is turned off on first launch', async () => {
+  const app = await launch(
+    { launch_on_login: true },
+    { first_launch: true, init_ns_panel: 'Command+Shift+G' }
+  );
+  await app.openSettings();
+  await app.click('launch-on-login-checkbox');
+  await app.blur();
+  assert.ok(app.logins.length > 0);
+  assert.ok(!app.logins.includes(true));
+});
+
+test('later launches stay hidden and set up start at login', async () => {
+  const app = await launch(
+    { launch_on_login: true },
+    { first_launch: false, init_ns_panel: 'Command+Shift+G' }
+  );
+  assert.ok(!app.calls.includes('show_app'));
+  assert.equal(app.text(), 'verve.app');
+  assert.deepEqual(app.logins, [true]);
 });

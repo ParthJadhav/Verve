@@ -45,5 +45,5 @@ const SYMBOLS: Record<string, string> = {
   Shift: '⇧',
 };
 
-export const formatShortcut = (keys: string[]) =>
-  keys.map(key => SYMBOLS[key] ?? key).join(' + ');
+export const formatShortcut = (keys: string[], separator = ' + ') =>
+  keys.map(key => SYMBOLS[key] ?? key).join(separator);

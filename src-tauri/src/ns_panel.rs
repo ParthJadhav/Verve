@@ -128,9 +128,6 @@ pub fn init_ns_panel(
 
 /// Shows the panel on the monitor with the cursor, or hides it.
 pub fn toggle(app_handle: &AppHandle<Wry>) {
-    let window = app_handle.get_window(PANEL_LABEL).unwrap();
-    position_window_at_the_center_of_the_monitor_with_cursor(&window);
-
     if panel!(app_handle).is_visible() {
         hide_app(app_handle.clone());
     } else {
@@ -140,6 +137,8 @@ pub fn toggle(app_handle: &AppHandle<Wry>) {
 
 #[tauri::command]
 pub fn show_app(app_handle: AppHandle<Wry>) {
+    let window = app_handle.get_window(PANEL_LABEL).unwrap();
+    position_window_at_the_center_of_the_monitor_with_cursor(&window);
     panel!(app_handle).show();
 }
 

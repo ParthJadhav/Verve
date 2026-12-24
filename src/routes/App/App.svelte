@@ -18,10 +18,10 @@
     app: true,
     settings: false,
   };
+  export let footerText: string = 'verve.app';
   let results: string[] = [];
   let executionTime: number = 0;
   let resultType: number = 0;
-  let footerText: string = 'verve.app';
   let query = '';
   let resultsQuery: string | null = null;
   let selected = -1;

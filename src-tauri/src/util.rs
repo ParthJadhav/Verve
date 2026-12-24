@@ -2,7 +2,7 @@ mod calculator;
 pub mod icons;
 mod login_item;
 pub mod menu_bar;
-mod preferences;
+pub mod preferences;
 mod search;
 pub mod shortcut;
 
