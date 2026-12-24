@@ -52,7 +52,7 @@ pub async fn handle_input(input: String, request: u64) -> (Vec<String>, f32, i32
 #[tauri::command]
 pub fn open_command(path: &str) {
     Command::new("open")
-        .arg(path.trim())
+        .arg(path)
         .spawn()
         .expect("failed to execute process");
 }
