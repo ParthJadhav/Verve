@@ -47,7 +47,7 @@
   };
 
   const onBlur = async () => {
-    invalidateSearch();
+    reset();
     icons.clear();
     await appWindow.hide();
     appState.app = true;
@@ -103,6 +103,14 @@
     selected = -1;
   };
 
+  const reset = () => {
+    clearResults();
+    query = '';
+    // The field does not exist while Settings is open.
+    if (input) input.value = '';
+    footerText = 'verve.app';
+  };
+
   // A click acts on the row it hit, even while a newer search is in flight.
   const activate = async (index: number, clicked = false) => {
     const action = returnAction({
@@ -116,9 +124,7 @@
     if (action.kind === 'search') return search(action.query);
     if (action.kind === 'none') return;
     // Reset before awaiting so a second Return cannot activate again.
-    clearResults();
-    query = input.value = '';
-    footerText = 'verve.app';
+    reset();
     if (action.kind === 'copy')
       await navigator.clipboard.writeText(action.value);
     else await invoke('open_command', { path: action.path });
