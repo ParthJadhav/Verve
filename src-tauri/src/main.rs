@@ -14,7 +14,7 @@ use util::{
 };
 
 fn main() {
-    create_preferences_if_missing();
+    let first_launch = create_preferences_if_missing();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             open_command,
@@ -22,6 +22,7 @@ fn main() {
             handle_input,
             cancel_file_search,
             launch_on_login,
+            util::preferences::first_launch,
             util::shortcut::set_shortcut,
             util::menu_bar::show_menu_bar_icon,
             ns_panel::init_ns_panel,
@@ -41,6 +42,7 @@ fn main() {
             Ok(())
         })
         .manage(ns_panel::State::default())
+        .manage(util::preferences::FirstLaunch::new(first_launch))
         .manage(util::shortcut::ActiveShortcut::default())
         .manage(util::menu_bar::MenuBarIcon::default())
         .run(tauri::generate_context!())

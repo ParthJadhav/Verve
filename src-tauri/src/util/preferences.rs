@@ -1,7 +1,12 @@
 use super::shortcut::DEFAULT_SHORTCUT;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+};
+use tauri::State;
 
 #[derive(Serialize, Deserialize)]
 struct Theme {
@@ -37,17 +42,36 @@ struct Preferences {
     menu_bar_icon: bool,
 }
 
-pub fn create_preferences_if_missing() {
-    if let Some(proj_dirs) = ProjectDirs::from("com", "parth jadhav", "verve") {
-        let dir = proj_dirs.config_dir();
-        let preferences = Preferences {
-            shortcut: String::from(DEFAULT_SHORTCUT),
-            launch_on_login: true,
-            menu_bar_icon: true,
-        };
-        write_if_missing(&dir.join("preferences.json"), &preferences);
-        write_if_missing(&dir.join("theme.json"), &Theme::default());
+/// Whether the page still has to introduce Verve to someone new.
+pub struct FirstLaunch(AtomicBool);
+
+impl FirstLaunch {
+    pub const fn new(first: bool) -> Self {
+        Self(AtomicBool::new(first))
     }
+}
+
+/// True only once, so a reloaded page does not open Verve again.
+#[tauri::command]
+pub fn first_launch(first: State<FirstLaunch>) -> bool {
+    first.0.swap(false, Ordering::Relaxed)
+}
+
+/// Returns true on the first launch, which is the one that creates the
+/// preferences.
+pub fn create_preferences_if_missing() -> bool {
+    let Some(proj_dirs) = ProjectDirs::from("com", "parth jadhav", "verve") else {
+        return false;
+    };
+    let dir = proj_dirs.config_dir();
+    let preferences = Preferences {
+        shortcut: String::from(DEFAULT_SHORTCUT),
+        launch_on_login: true,
+        menu_bar_icon: true,
+    };
+    let created = write_if_missing(&dir.join("preferences.json"), &preferences);
+    write_if_missing(&dir.join("theme.json"), &Theme::default());
+    created
 }
 
 /// Read here rather than in the page, so a hidden icon never flashes at launch.
@@ -65,17 +89,19 @@ fn menu_bar_icon(preferences: &[u8]) -> bool {
 }
 
 /// Verve can run on its defaults, so an unwritable folder must not stop it.
-fn write_if_missing(path: &Path, value: &impl Serialize) {
+/// Returns true if the file was created.
+fn write_if_missing(path: &Path, value: &impl Serialize) -> bool {
     if path.exists() {
-        return;
+        return false;
     }
     let result = path
         .parent()
         .map_or(Ok(()), fs::create_dir_all)
         .and_then(|()| fs::write(path, serde_json::to_string_pretty(value)?));
-    if let Err(error) = result {
+    if let Err(error) = &result {
         eprintln!("Could not create {}: {error}", path.display());
     }
+    result.is_ok()
 }
 
 #[test]

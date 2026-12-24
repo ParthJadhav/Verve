@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/tauri';
 import { loginItemFailed, preferences, paths } from './cache';
 import { DEFAULT_SHORTCUT, parseSettings, themeVariables } from './settings';
 import { listen } from '@tauri-apps/api/event';
+import { formatShortcut } from './routes/Settings/lib/recorder';
 
 // Create the app
 const app = new App({
@@ -51,10 +52,24 @@ const readSettings = async (file: string) => {
     });
   });
 
-  const launchOnLogin = preferences.get('launch_on_login');
-  if (typeof launchOnLogin === 'boolean') {
-    const done = await invoke('launch_on_login', { enable: launchOnLogin });
-    loginItemFailed.set(launchOnLogin && done === false);
+  const setUpLoginItem = async () => {
+    const launchOnLogin = preferences.get('launch_on_login');
+    if (typeof launchOnLogin === 'boolean') {
+      const done = await invoke('launch_on_login', { enable: launchOnLogin });
+      loginItemFailed.set(launchOnLogin && done === false);
+    }
+  };
+
+  if (await invoke<boolean>('first_launch')) {
+    if (active) {
+      const shortcut = formatShortcut(active.split('+'), '');
+      app.$set({ footerText: `Press ${shortcut} to open Verve any time` });
+    }
+    // Its permission prompt would take focus, which hides the launcher.
+    window.addEventListener('blur', setUpLoginItem, { once: true });
+    await invoke('show_app');
+  } else {
+    await setUpLoginItem();
   }
 })();
 
