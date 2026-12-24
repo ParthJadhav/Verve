@@ -9,8 +9,8 @@ use tauri::Manager;
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 
 use util::{
-    cancel_file_search, create_preferences_if_missing, handle_input, launch_on_login,
-    menu_bar::show_menu_bar_icon, menu_bar_icon_enabled, open_command,
+    cancel_file_search, create_preferences_if_missing, handle_input, is_login_item,
+    launch_on_login, menu_bar::show_menu_bar_icon, menu_bar_icon_enabled, open_command,
 };
 
 fn main() {
@@ -21,6 +21,7 @@ fn main() {
             util::icons::get_icon,
             handle_input,
             cancel_file_search,
+            is_login_item,
             launch_on_login,
             util::preferences::first_launch,
             util::shortcut::set_shortcut,

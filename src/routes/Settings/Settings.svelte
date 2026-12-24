@@ -4,6 +4,13 @@
   import StartAtLoginControl from './lib/controls/StartAtLoginControl.svelte';
   import MenuBarIconControl from './lib/controls/MenuBarIconControl.svelte';
   import { loginItemFailed, preferences } from '../../cache';
+  import { invoke } from '@tauri-apps/api/tauri';
+
+  // Without a saved choice, the switch shows what the Mac is set to do. Kept
+  // out of `preferences`, where the next launch would apply it as a choice.
+  let isLoginItem = false;
+  if (!preferences.has('launch_on_login'))
+    invoke('is_login_item').then(listed => (isLoginItem = listed));
 </script>
 
 <div class="Settings prevent-select">
@@ -16,7 +23,8 @@
   <div class="controls">
     <ShortcutControl />
     <StartAtLoginControl
-      startAtLogin={preferences.get('launch_on_login') && !$loginItemFailed}
+      startAtLogin={(preferences.get('launch_on_login') ?? isLoginItem) &&
+        !$loginItemFailed}
     />
     <MenuBarIconControl menuBarIcon={preferences.get('menu_bar_icon')} />
   </div>

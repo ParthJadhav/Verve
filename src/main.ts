@@ -6,7 +6,12 @@ import { appDataDir, join } from '@tauri-apps/api/path';
 import { readTextFile } from '@tauri-apps/api/fs';
 import { invoke } from '@tauri-apps/api/tauri';
 import { loginItemFailed, preferences, paths } from './cache';
-import { DEFAULT_SHORTCUT, parseSettings, themeVariables } from './settings';
+import {
+  completePreferences,
+  DEFAULT_SHORTCUT,
+  parseSettings,
+  themeVariables,
+} from './settings';
 import { listen } from '@tauri-apps/api/event';
 import { formatShortcut } from './routes/Settings/lib/recorder';
 
@@ -26,7 +31,8 @@ const readSettings = async (file: string) => {
     readSettings('preferences.json'),
     readSettings('theme.json'),
   ]);
-  for (const [key, value] of Object.entries(saved)) preferences.set(key, value);
+  for (const [key, value] of Object.entries(completePreferences(saved)))
+    preferences.set(key, value);
   for (const [name, value] of themeVariables(theme))
     document.documentElement.style.setProperty(name, value);
 
