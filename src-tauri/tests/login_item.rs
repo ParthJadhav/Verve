@@ -24,7 +24,10 @@ fn script(
 ) -> String {
     let executable = root.join(executable);
     fs::create_dir_all(executable.parent().unwrap()).unwrap();
-    fs::copy(env::current_exe().unwrap(), &executable).unwrap();
+    // macOS can kill a program whose file was rewritten after it last ran.
+    if !executable.exists() {
+        fs::copy(env::current_exe().unwrap(), &executable).unwrap();
+    }
 
     let osascript = root.join("bin/osascript");
     fs::create_dir_all(root.join("bin")).unwrap();
