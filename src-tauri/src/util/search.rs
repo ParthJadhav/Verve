@@ -105,7 +105,8 @@ pub fn search_apps(input: &str, locations: &[&str]) -> Vec<String> {
     let apps = SearchBuilder::default()
         .location(root)
         .more_locations(others.to_vec())
-        .depth(1)
+        // One subfolder down, but not the helper apps in a bundle's `Contents`.
+        .depth(2)
         .ignore_case()
         .directories()
         .extensions(["app"])

@@ -31,12 +31,7 @@ pub async fn handle_input(input: String, request: u64) -> (Vec<String>, f32, i32
     if !input.starts_with("/") {
         result = search_apps(
             input.as_str(),
-            &[
-                "~/Applications",
-                "/Applications",
-                "/System/Applications",
-                "/System/Applications/Utilities",
-            ],
+            &["~/Applications", "/Applications", "/System/Applications"],
         );
         result_type = ResultType::Applications;
     } else {
