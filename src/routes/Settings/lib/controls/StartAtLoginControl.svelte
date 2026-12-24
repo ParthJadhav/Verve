@@ -1,25 +1,22 @@
 <script lang="ts">
   import Slider from '../CheckBox.svelte';
-  import { preferences, paths } from '../../../../cache';
+  import { loginItemFailed, preferences, paths } from '../../../../cache';
   import { writeTextFile } from '@tauri-apps/api/fs';
   import { invoke } from '@tauri-apps/api/tauri';
   export let startAtLogin: boolean = false;
 
-  function updateLaunchAtLoginPreference() {
-    const checkBox = document.getElementById(
-      'launch-on-login-checkbox'
-    ) as HTMLInputElement;
-    if (preferences.get('launchAtLogin') === checkBox.checked) {
-      return;
-    }
-    preferences.set('launch_on_login', checkBox.checked);
-    writeTextFile(
+  async function updateLaunchAtLoginPreference(event: MouseEvent) {
+    const enable = (event.currentTarget as HTMLInputElement).checked;
+    preferences.set('launch_on_login', enable);
+    await writeTextFile(
       `${paths.get('appDataDirPath')}/preferences.json`,
       JSON.stringify(Object.fromEntries(preferences), null, 4)
-    ).then(() => {
-      console.log('Updated launch at login preference');
-      invoke('launch_on_login', { enable: checkBox.checked });
-    });
+    );
+    const done = await invoke('launch_on_login', { enable });
+    const failed = enable && done === false;
+    loginItemFailed.set(failed);
+    // A repeated failure leaves the store as it was, so reset the switch here.
+    if (failed) startAtLogin = false;
   }
 </script>
 
@@ -27,7 +24,7 @@
   <p>Start at login:</p>
   <Slider
     id={'launch-on-login-checkbox'}
-    isChecked={startAtLogin}
+    bind:isChecked={startAtLogin}
     onToggle={updateLaunchAtLoginPreference}
   />
 </div>
