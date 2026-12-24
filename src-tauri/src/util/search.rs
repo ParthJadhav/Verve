@@ -138,6 +138,11 @@ pub fn cancel(request: u64) {
 }
 
 pub fn file_walk(root: &str, input: &str) -> Option<Walk> {
+    // Trim as `best_matches` does, or the walk drops names it would match.
+    let input = input.trim();
+    if input.is_empty() {
+        return None;
+    }
     let mut search = SearchBuilder::default()
         .location(root)
         .files_and_directories()
@@ -158,9 +163,6 @@ pub fn rank_files(input: &str, walk: Walk) -> Vec<String> {
 }
 
 pub async fn search_files(input: &str, request: u64) -> Vec<String> {
-    if input.is_empty() {
-        return vec![];
-    }
     let Some(walk) = file_walk("/Users/", input) else {
         return vec![];
     };
