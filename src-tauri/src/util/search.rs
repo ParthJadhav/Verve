@@ -1,7 +1,8 @@
-use rust_search::{CancellationToken, SearchBuilder};
+use rust_search::{CancellationToken, SearchBuilder, Walk};
 use std::path::Path;
 use std::sync::Mutex;
 use strsim::jaro_winkler;
+use unicode_normalization::UnicodeNormalization;
 
 const MAX_RESULTS: usize = 5;
 
@@ -68,10 +69,11 @@ fn starts_of_words(words: &[Vec<char>], letters: &[char]) -> bool {
 }
 
 fn best_matches(input: &str, paths: impl Iterator<Item = String>, apps: bool) -> Vec<String> {
-    let query = input.trim().to_lowercase();
+    let query = input.trim().nfc().collect::<String>().to_lowercase();
     if query.is_empty() {
         return vec![];
     }
+    let matches = if apps { app_match } else { file_match };
     // Bound memory without limiting the candidate set before scoring.
     let mut best: Vec<(Kind, f64, String)> = Vec::with_capacity(MAX_RESULTS + 1);
     for path in paths {
@@ -80,10 +82,12 @@ fn best_matches(input: &str, paths: impl Iterator<Item = String>, apps: bool) ->
         let Some(name) = name.and_then(|s| s.to_str()) else {
             continue;
         };
-        let kind = if apps {
-            app_match(name, &query)
-        } else {
-            file_match(name, &query)
+        // Finder stores "é" as "e" plus an accent, while keyboards type one character.
+        // Fall back to the stored name so "cafe" still finds such a "Café".
+        let composed: String = name.nfc().collect();
+        let (name, kind) = match matches(&composed, &query) {
+            None if composed != name => (name, matches(name, &query)),
+            kind => (composed.as_str(), kind),
         };
         let Some(kind) = kind else { continue };
         let score = jaro_winkler(&name.to_lowercase(), &query);
@@ -127,18 +131,31 @@ pub fn cancel(request: u64) {
     }
 }
 
+pub fn file_walk(root: &str, input: &str) -> Option<Walk> {
+    let mut search = SearchBuilder::default()
+        .location(root)
+        .files_and_directories()
+        .ignore_case()
+        .threads(2);
+    // This compares names as stored, so leave accented input to `best_matches`.
+    if input.is_ascii() {
+        search = search.name_contains(input);
+    }
+    search.walk().ok()
+}
+
+pub fn rank_files(input: &str, walk: Walk) -> Vec<String> {
+    let paths = walk
+        .filter_map(Result::ok)
+        .map(|entry| entry.into_path().to_string_lossy().into_owned());
+    best_matches(input, paths, false)
+}
+
 pub async fn search_files(input: &str, request: u64) -> Vec<String> {
     if input.is_empty() {
         return vec![];
     }
-    let Ok(walk) = SearchBuilder::default()
-        .location("/Users/")
-        .files_and_directories()
-        .name_contains(input)
-        .ignore_case()
-        .threads(2)
-        .walk()
-    else {
+    let Some(walk) = file_walk("/Users/", input) else {
         return vec![];
     };
     let token = walk.cancellation_token();
@@ -146,14 +163,9 @@ pub async fn search_files(input: &str, request: u64) -> Vec<String> {
         old.cancel();
     }
     let query = input.to_owned();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let paths = walk
-            .filter_map(Result::ok)
-            .map(|entry| entry.into_path().to_string_lossy().into_owned());
-        best_matches(&query, paths, false)
-    })
-    .await
-    .unwrap_or_default();
+    let result = tauri::async_runtime::spawn_blocking(move || rank_files(&query, walk))
+        .await
+        .unwrap_or_default();
     cancel(request);
     result
 }
