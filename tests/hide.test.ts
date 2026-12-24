@@ -24,7 +24,9 @@ const run = new Function(
 class Element extends EventTarget {
   name: string;
   data: string;
+  id = '';
   value = '';
+  checked = false;
   children: Element[] = [];
   parentNode: Element | null = null;
   classList = { add() {}, remove() {} };
@@ -54,28 +56,32 @@ class Element extends EventTarget {
     this.children.splice(this.children.indexOf(child), 1);
     child.parentNode = null;
   }
-  find(name: string): Element | undefined {
-    if (this.name === name) return this;
+  find(name: string, id?: string): Element | undefined {
+    if (this.name === name && (!id || this.id === id)) return this;
     for (const child of this.children) {
-      const found = child.find(name);
+      const found = child.find(name, id);
       if (found) return found;
     }
   }
   getAttribute() {}
-  setAttribute() {}
+  setAttribute(name: string, value: string) {
+    if (name === 'id') this.id = value;
+  }
   removeAttribute() {}
   focus() {}
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-const launch = async () => {
+// `saved` is what preferences.json holds. `replies` are the results of Verve's
+// own commands, and can be changed while the app runs.
+const launch = async (saved = {}, replies: Record<string, unknown> = {}) => {
   const root = new Element('div');
   const calls: string[] = [];
   const document = Object.assign(new EventTarget(), {
     createElement: (name: string) => new Element(name),
     createTextNode: (data: string) => new Element('#text', data),
-    getElementById: () => root,
+    getElementById: (id: string) => root.find('input', id) ?? root,
     getElementsByClassName: () => [{ clientHeight: 100 }],
   });
   const window: EventTarget & Record<string, any> = Object.assign(
@@ -88,9 +94,15 @@ const launch = async () => {
       },
       __TAURI_IPC__: async ({ cmd, callback, message }: any) => {
         calls.push(message?.data?.cmd?.type ?? cmd);
-        window[`_${callback}`](
-          cmd === 'handle_input' ? [['/Applications/Safari.app'], 0, 1] : null
-        );
+        if (message?.cmd === 'writeFile')
+          saved = JSON.parse(Buffer.from(message.contents).toString());
+        const reply = {
+          handle_input: [['/Applications/Safari.app'], 0, 1],
+          // Theme colours are missing from it, which leaves the defaults.
+          tauri: message?.cmd === 'readTextFile' ? JSON.stringify(saved) : null,
+          ...replies,
+        }[cmd as string];
+        window[`_${callback}`](reply ?? null);
       },
     }
   );
@@ -104,9 +116,25 @@ const launch = async () => {
     return event;
   };
 
+  const checkBox = (id: string) => {
+    const input = root.find('input', id);
+    assert.ok(input);
+    return input;
+  };
+
   return {
     calls,
     press,
+    saved: () => saved as Record<string, unknown>,
+    startsAtLogin: () => checkBox('launch-on-login-checkbox').checked,
+    // Like a browser, a click changes the box before anything hears about it.
+    click: async (id: string) => {
+      const input = checkBox(id);
+      input.checked = !input.checked;
+      input.dispatchEvent(new Event('click'));
+      input.dispatchEvent(new Event('change'));
+      await settle();
+    },
     text: () => root.textContent.trim(),
     field: () => root.find('input')?.value,
     search: async (value: string) => {
@@ -167,4 +195,58 @@ test('a comma without ⌘ is left for the search field', async () => {
   assert.ok(!event.defaultPrevented);
   assert.equal(app.field(), '');
   assert.equal(app.text(), 'verve.app');
+});
+
+test('start at login shows off when it could not be set up at launch', async () => {
+  const app = await launch(
+    { launch_on_login: true, menu_bar_icon: true },
+    { launch_on_login: false }
+  );
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), false);
+  // The choice itself is kept, so the next launch tries again.
+  await app.click('menu-bar-icon-checkbox');
+  assert.deepEqual(
+    [app.saved().menu_bar_icon, app.saved().launch_on_login],
+    [false, true]
+  );
+});
+
+test('start at login goes back to off each time turning it on fails', async () => {
+  const replies = { launch_on_login: false };
+  const app = await launch({ launch_on_login: false }, replies);
+  await app.openSettings();
+  for (const attempt of [1, 2, 3]) {
+    await app.click('launch-on-login-checkbox');
+    assert.equal(app.startsAtLogin(), false, `attempt ${attempt}`);
+    assert.equal(app.saved().launch_on_login, true);
+  }
+  await app.blur();
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), false);
+
+  replies.launch_on_login = true;
+  await app.click('launch-on-login-checkbox');
+  assert.equal(app.startsAtLogin(), true);
+  await app.blur();
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), true);
+});
+
+test('start at login follows the switch when nothing fails', async () => {
+  const replies = { launch_on_login: true };
+  const app = await launch({ launch_on_login: true }, replies);
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), true);
+
+  // Removing a login item that is already gone is not a failure to show.
+  replies.launch_on_login = false;
+  await app.click('launch-on-login-checkbox');
+  assert.equal(app.startsAtLogin(), false);
+  assert.equal(app.saved().launch_on_login, false);
+
+  replies.launch_on_login = true;
+  await app.click('launch-on-login-checkbox');
+  assert.equal(app.startsAtLogin(), true);
+  assert.equal(app.saved().launch_on_login, true);
 });

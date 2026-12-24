@@ -3,7 +3,7 @@
   import ShortcutControl from './lib/controls/ShortcutControl.svelte';
   import StartAtLoginControl from './lib/controls/StartAtLoginControl.svelte';
   import MenuBarIconControl from './lib/controls/MenuBarIconControl.svelte';
-  import { preferences } from '../../cache';
+  import { loginItemFailed, preferences } from '../../cache';
 </script>
 
 <div class="Settings prevent-select">
@@ -15,7 +15,9 @@
   <hr class="seperator" />
   <div class="controls">
     <ShortcutControl />
-    <StartAtLoginControl startAtLogin={preferences.get('launch_on_login')} />
+    <StartAtLoginControl
+      startAtLogin={preferences.get('launch_on_login') && !$loginItemFailed}
+    />
     <MenuBarIconControl menuBarIcon={preferences.get('menu_bar_icon')} />
   </div>
 </div>

@@ -1,5 +1,6 @@
 mod calculator;
 pub mod icons;
+mod login_item;
 pub mod menu_bar;
 mod preferences;
 mod search;
@@ -59,9 +60,10 @@ pub fn open_command(path: &str) {
 
 #[tauri::command]
 pub fn launch_on_login(enable: bool) -> bool {
+    let executable = std::env::current_exe().unwrap_or_default();
     let auto = AutoLaunchBuilder::new()
         .set_app_name("verve")
-        .set_app_path("/Applications/verve.app")
+        .set_app_path(login_item::bundle_path(&executable))
         .build()
         .unwrap();
 
