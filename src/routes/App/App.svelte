@@ -28,13 +28,6 @@
   let searching = false;
   let input: HTMLInputElement;
 
-  document.onkeyup = function (event) {
-    if (event.metaKey && event.key === ',') {
-      appState.app = false;
-      appState.settings = true;
-    }
-  };
-
   let generation = 0;
   let fileRequest: number | undefined;
   const invalidateSearch = () => {
@@ -133,6 +126,12 @@
 
   const handleKeydown = (event: KeyboardEvent) => {
     if (!appState.app || !input) return;
+    if (event.metaKey && event.key === ',') {
+      event.preventDefault();
+      appState.app = false;
+      appState.settings = true;
+      return;
+    }
     if (event.key === 'Enter') {
       // Return never submits the form; plain, non-repeated Return activates.
       event.preventDefault();

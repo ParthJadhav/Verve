@@ -77,7 +77,6 @@ const launch = async () => {
     createTextNode: (data: string) => new Element('#text', data),
     getElementById: () => root,
     getElementsByClassName: () => [{ clientHeight: 100 }],
-    onkeyup: (_: object) => {},
   });
   const window: EventTarget & Record<string, any> = Object.assign(
     new EventTarget(),
@@ -98,8 +97,16 @@ const launch = async () => {
   run(window, document, { appVersion: 'Mac', userAgent: 'Mac' });
   await settle();
 
+  const press = async (keys: object) => {
+    const event = new Event('keydown', { cancelable: true });
+    window.dispatchEvent(Object.assign(event, keys));
+    await settle();
+    return event;
+  };
+
   return {
     calls,
+    press,
     text: () => root.textContent.trim(),
     field: () => root.find('input')?.value,
     search: async (value: string) => {
@@ -111,16 +118,11 @@ const launch = async () => {
       assert.match(root.textContent, /Safari/);
     },
     openSettings: async () => {
-      document.onkeyup({ key: ',', metaKey: true });
-      await settle();
+      const event = await press({ key: ',', metaKey: true });
       assert.match(root.textContent, /Hotkey/);
+      return event;
     },
-    pressReturn: async () => {
-      window.dispatchEvent(
-        Object.assign(new Event('keydown'), { key: 'Enter' })
-      );
-      await settle();
-    },
+    pressReturn: () => press({ key: 'Enter' }),
     // Escape, the shortcut and clicking away all end in a blur.
     blur: async () => {
       window.dispatchEvent(new Event('blur'));
@@ -145,6 +147,24 @@ test('hiding from Settings leaves no old result for Return to open', async () =>
   await app.blur();
   await app.pressReturn();
   assert.ok(!app.calls.includes('open_command'));
+  assert.equal(app.field(), '');
+  assert.equal(app.text(), 'verve.app');
+});
+
+test('⌘, opens Settings without waiting for a key to be released', async () => {
+  const app = await launch();
+  const opening = await app.openSettings();
+  assert.ok(opening.defaultPrevented);
+  // Settings is already open, so the shortcut recorder gets the keys.
+  const again = await app.press({ key: ',', metaKey: true });
+  assert.match(app.text(), /Hotkey/);
+  assert.ok(!again.defaultPrevented);
+});
+
+test('a comma without ⌘ is left for the search field', async () => {
+  const app = await launch();
+  const event = await app.press({ key: ',', metaKey: false });
+  assert.ok(!event.defaultPrevented);
   assert.equal(app.field(), '');
   assert.equal(app.text(), 'verve.app');
 });
