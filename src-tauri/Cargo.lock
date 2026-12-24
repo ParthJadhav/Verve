@@ -3363,6 +3363,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tempfile",
+ "unicode-normalization",
  "window-vibrancy",
 ]
 
