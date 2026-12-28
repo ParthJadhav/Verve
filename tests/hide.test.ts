@@ -470,6 +470,60 @@ test('clicks wait while start at login is being saved', async () => {
   assert.deepEqual(app.logins, [false]);
 });
 
+for (const [choice, saved, before] of [
+  ['off', { launch_on_login: false }, false],
+  ['on', { launch_on_login: true }, true],
+  ['missing', {}, true],
+] as const) {
+  test(`a failed save restores Settings reopened meanwhile when start at login was ${choice}`, async () => {
+    const saving = Promise.withResolvers<void>();
+    const replies: Record<string, unknown> = {
+      launch_on_login: true,
+      is_login_item: true,
+      writeFile: saving.promise,
+    };
+    const app = await launch(saved, replies);
+    const { length } = app.logins;
+    await app.openSettings();
+    assert.equal(app.startsAtLogin(), before);
+    await app.click('launch-on-login-checkbox');
+    await app.blur();
+    await app.openSettings();
+    await refuseSave(saving);
+    assert.equal(app.startsAtLogin(), before);
+    assert.deepEqual(app.logins.slice(length), []);
+
+    // The next click retries the same choice, not the opposite one.
+    replies.writeFile = undefined;
+    await app.click('launch-on-login-checkbox');
+    assert.equal(app.startsAtLogin(), !before);
+    assert.equal(app.saved().launch_on_login, !before);
+    assert.deepEqual(app.logins.slice(length), [!before]);
+  });
+}
+
+test('reopened Settings shows what macOS refused while a save was failing', async () => {
+  const asking = Promise.withResolvers<boolean>();
+  const saving = Promise.withResolvers<void>();
+  const replies: Record<string, unknown> = {
+    launch_on_login: true,
+    is_login_item: false,
+  };
+  const app = await launch({ launch_on_login: false }, replies);
+  await app.openSettings();
+  replies.launch_on_login = asking.promise;
+  await app.click('launch-on-login-checkbox');
+  replies.writeFile = saving.promise;
+  await app.click('launch-on-login-checkbox');
+  await app.blur();
+  await app.openSettings();
+  asking.resolve(false);
+  await settle();
+  await refuseSave(saving);
+  assert.equal(app.startsAtLogin(), false);
+  assert.deepEqual(app.logins, [false, true]);
+});
+
 test('start at login follows the switch when nothing fails', async () => {
   const replies = { launch_on_login: true };
   const app = await launch({ launch_on_login: true }, replies);
