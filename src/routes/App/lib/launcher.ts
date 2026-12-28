@@ -64,9 +64,9 @@ export const isActivation = (event: KeyLike) =>
   !event.ctrlKey &&
   !event.altKey;
 
-// A slash query with a name left once Verve strips the slashes and spaces.
+// A slash query with a name: something besides slashes and spaces.
 export const isFileSearch = (query: string) =>
-  query.startsWith('/') && query.replace(/^\/+/, '').trim() !== '';
+  query.startsWith('/') && /[^/\s]/.test(query);
 
 export const returnAction = (state: LauncherState): ReturnAction => {
   const { query, resultsQuery, results, resultType, selected, searching } =

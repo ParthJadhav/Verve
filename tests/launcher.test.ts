@@ -73,9 +73,9 @@ test('slash queries search once, then open the highlighted file', () => {
   const pending = { query: '/notes', resultsQuery: null, results: [] };
   assert.deepEqual(act(pending), { kind: 'search', query: '/notes' });
   assert.deepEqual(act({ ...pending, searching: true }), none);
-  for (const query of ['/', '//', '/ ', '// '])
+  for (const query of ['/', '//', '/ ', '// ', '/ /'])
     assert.deepEqual(act({ ...pending, query }), none, `query "${query}"`);
-  for (const query of ['//notes', '/ notes ', '/ /'])
+  for (const query of ['//notes', '/ notes '])
     assert.deepEqual(act({ ...pending, query }), { kind: 'search', query });
   const loaded = { query: '/notes', resultsQuery: '/notes', results: [file] };
   assert.deepEqual(act({ ...loaded, resultType: 2 }), {

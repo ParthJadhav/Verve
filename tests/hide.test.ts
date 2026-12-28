@@ -795,7 +795,7 @@ test('a late copy failure leaves a dismissed launcher clear', async () => {
 test('a slash asks for a filename until there is one to search for', async () => {
   const app = await launch({}, { handle_input: [['/Users/me/a.pdf'], 0, 2] });
   const searches = () => app.calls.filter(cmd => cmd === 'handle_input').length;
-  for (const empty of ['/', '/ ', '//']) {
+  for (const empty of ['/', '/ ', '//', '/ /']) {
     await app.search(empty, /Type a filename to search/);
     await app.pressReturn();
     assert.equal(app.text(), 'Type a filename to search');
@@ -805,7 +805,7 @@ test('a slash asks for a filename until there is one to search for', async () =>
 
   await app.search('/a', /Press Enter to search/);
   await app.search('/', /Type a filename to search/);
-  await app.search('/ a ', /Press Enter to search/);
+  await app.search('/ Invoice ', /Press Enter to search/);
   assert.equal(searches(), 0);
   await app.pressReturn();
   assert.equal(searches(), 1);
