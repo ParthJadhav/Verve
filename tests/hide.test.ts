@@ -800,7 +800,6 @@ test('a late copy failure leaves a dismissed launcher clear', async () => {
   assert.equal(app.text(), 'verve.app');
 });
 
-<<<<<<< HEAD
 test('a slash asks for a filename until there is one to search for', async () => {
   const app = await launch({}, { handle_input: [['/Users/me/a.pdf'], 0, 2] });
   const searches = () => app.calls.filter(cmd => cmd === 'handle_input').length;
@@ -823,8 +822,8 @@ test('a slash asks for a filename until there is one to search for', async () =>
   // Deleting the name takes its results away and asks for one again.
   await app.search('/', /Type a filename to search/);
   await app.search('', /verve\.app/);
-||||||| a40aecf
-=======
+});
+
 const CONTROL = { key: 'Control', code: 'ControlLeft' };
 const A = { key: 'a', code: 'KeyA' };
 
@@ -879,5 +878,4 @@ test('a held key that repeats is not recorded as a shortcut', async () => {
   assert.deepEqual(app.shortcuts, ['Control+A']);
   assert.equal(app.saved().shortcut, 'Control+A');
   assert.equal(app.recorder(), '⌃ + A');
->>>>>>> cb837243e3b355b647dd11ff456a2da501b8a182
 });
