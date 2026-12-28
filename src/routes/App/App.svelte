@@ -8,6 +8,7 @@
   import { icons } from '../../cache';
   import {
     isActivation,
+    isFileSearch,
     moveSelection,
     navigationDelta,
     returnAction,
@@ -178,7 +179,9 @@
     if (event.target.value.startsWith('/')) {
       clearResults();
       // this signifies a full drive search. Searches in /Users folder
-      footerText = 'Press Enter to search';
+      footerText = isFileSearch(query)
+        ? 'Press Enter to search'
+        : 'Type a filename to search';
       return;
     }
     search(event.target.value);

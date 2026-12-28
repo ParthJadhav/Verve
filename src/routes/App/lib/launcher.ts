@@ -64,6 +64,10 @@ export const isActivation = (event: KeyLike) =>
   !event.ctrlKey &&
   !event.altKey;
 
+// A slash query with a name left once Verve strips the slashes and spaces.
+export const isFileSearch = (query: string) =>
+  query.startsWith('/') && query.replace(/^\/+/, '').trim() !== '';
+
 export const returnAction = (state: LauncherState): ReturnAction => {
   const { query, resultsQuery, results, resultType, selected, searching } =
     state;
@@ -77,7 +81,6 @@ export const returnAction = (state: LauncherState): ReturnAction => {
       : { kind: 'open', path: results[index] };
   }
   // Results on screen are stale. A file (slash) query only runs on Return.
-  if (query.startsWith('/') && query.length > 1)
-    return { kind: 'search', query };
+  if (isFileSearch(query)) return { kind: 'search', query };
   return { kind: 'none' };
 };
