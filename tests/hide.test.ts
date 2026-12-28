@@ -82,9 +82,21 @@ const launch = async (
 ) => {
   const root = new Element('div');
   const calls: string[] = [];
+  const opened: string[] = [];
   const logins: boolean[] = [];
   const icons: boolean[] = [];
   const document = Object.assign(new EventTarget(), {
+    createEvent: () => ({
+      detail: undefined as unknown,
+      initCustomEvent(
+        _type: string,
+        _bubble: boolean,
+        _cancel: boolean,
+        detail: unknown
+      ) {
+        this.detail = detail;
+      },
+    }),
     createElement: (name: string) => new Element(name),
     createTextNode: (data: string) => new Element('#text', data),
     getElementById: (id: string) => root.find('input', id) ?? root,
@@ -101,11 +113,14 @@ const launch = async (
       __TAURI_IPC__: async ({
         cmd,
         callback,
+        error,
+        path,
         message,
         enable,
         visible,
       }: any) => {
         calls.push(message?.data?.cmd?.type ?? cmd);
+        if (cmd === 'open_command') opened.push(path);
         if (cmd === 'launch_on_login') logins.push(enable);
         if (cmd === 'show_menu_bar_icon') icons.push(visible);
         if (message?.cmd === 'writeFile')
@@ -121,7 +136,14 @@ const launch = async (
               : JSON.stringify(saved),
           ...replies,
         }[cmd as string];
-        window[`_${callback}`]((await reply) ?? null);
+        let value;
+        try {
+          value = await reply;
+        } catch (reason) {
+          window[`_${error}`](reason);
+          return;
+        }
+        window[`_${callback}`](value ?? null);
       },
     }
   );
@@ -143,6 +165,13 @@ const launch = async (
 
   return {
     calls,
+    opened,
+    clickResult: async () => {
+      const row = root.find('button');
+      assert.ok(row);
+      row.dispatchEvent(new Event('click'));
+      await settle();
+    },
     // Each request to turn start at login on or off.
     logins,
     // Each request to show or hide the menu bar icon.
@@ -161,13 +190,13 @@ const launch = async (
     },
     text: () => root.textContent.trim(),
     field: () => root.find('input')?.value,
-    search: async (value: string) => {
+    search: async (value: string, expected = /Safari/) => {
       const input = root.find('input');
       assert.ok(input);
       input.value = value;
       input.dispatchEvent(new Event('input'));
       await settle();
-      assert.match(root.textContent, /Safari/);
+      assert.match(root.textContent, expected);
     },
     openSettings: async () => {
       const event = await press({ key: ',', metaKey: true });
@@ -392,4 +421,71 @@ test('a saved start at login choice is not checked against the Mac', async () =>
   assert.equal(app.startsAtLogin(), false);
   assert.deepEqual(app.logins, [false]);
   assert.ok(!app.calls.includes('is_login_item'));
+});
+
+test('a failed open keeps the selected file for a single retry', async () => {
+  const path = '/Users/me/Invoices ';
+  const pending = Promise.withResolvers<void>();
+  const replies = {
+    handle_input: [['/Users/me/Invoice.pdf', path], 0, 2],
+    open_command: pending.promise,
+  };
+  const app = await launch({}, replies);
+  await app.search('/Invoice', /Press Enter to search/);
+  await app.pressReturn();
+  await app.press({ key: 'ArrowDown' });
+  await app.pressReturn();
+  await app.pressReturn();
+  assert.deepEqual(app.opened, [path]);
+  assert.equal(app.field(), '/Invoice');
+  await app.clickResult();
+  assert.deepEqual(app.opened, [path]);
+
+  pending.reject('missing file');
+  await settle();
+  assert.equal(app.field(), '/Invoice');
+  assert.match(app.text(), /Invoices/);
+  assert.match(app.text(), /Couldn’t open item/);
+  assert.ok(!app.calls.includes('hide'));
+
+  replies.open_command = Promise.resolve();
+  await app.pressReturn();
+  assert.deepEqual(app.opened, [path, path]);
+  assert.equal(app.field(), '');
+  assert.equal(app.text(), 'verve.app');
+  assert.equal(app.calls.filter(call => call === 'hide').length, 1);
+});
+
+test('a failed click allows another click and ignores success after a new search', async () => {
+  const pending = Promise.withResolvers<void>();
+  const replies = { open_command: pending.promise };
+  const app = await launch({}, replies);
+  await app.search('saf');
+  await app.clickResult();
+  pending.reject('missing app');
+  await settle();
+  assert.match(app.text(), /Couldn’t open item/);
+  assert.equal(app.field(), 'saf');
+
+  const retry = Promise.withResolvers<void>();
+  replies.open_command = retry.promise;
+  await app.clickResult();
+  assert.deepEqual(app.opened, Array(2).fill('/Applications/Safari.app'));
+  await app.search('safari');
+  retry.resolve();
+  await settle();
+  assert.equal(app.field(), 'safari');
+  assert.match(app.text(), /Safari/);
+  assert.ok(!app.calls.includes('hide'));
+});
+
+test('a late open failure leaves a dismissed launcher clear', async () => {
+  const pending = Promise.withResolvers<void>();
+  const app = await launch({}, { open_command: pending.promise });
+  await app.search('saf');
+  await app.pressReturn();
+  await app.blur();
+  pending.reject('missing app');
+  await settle();
+  assert.equal(app.text(), 'verve.app');
 });

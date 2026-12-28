@@ -51,11 +51,18 @@ pub async fn handle_input(input: String, request: u64) -> (Vec<String>, f32, i32
 }
 
 #[tauri::command]
-pub fn open_command(path: &str) {
-    Command::new("open")
-        .arg(path)
-        .spawn()
-        .expect("failed to execute process");
+pub async fn open_command(path: &str) -> Result<(), String> {
+    let path = path.to_owned();
+    let status =
+        tauri::async_runtime::spawn_blocking(move || Command::new("open").arg(path).status())
+            .await
+            .map_err(|err| err.to_string())?
+            .map_err(|err| err.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("open failed with {status}"))
+    }
 }
 
 fn auto_launch() -> AutoLaunch {

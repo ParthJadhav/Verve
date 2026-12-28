@@ -29,9 +29,11 @@
   let input: HTMLInputElement;
 
   let generation = 0;
+  let opening = false;
   let fileRequest: number | undefined;
   const invalidateSearch = () => {
     generation++;
+    opening = false;
     searching = false;
     if (fileRequest !== undefined) {
       void invoke('cancel_file_search', { request: fileRequest });
@@ -106,6 +108,7 @@
 
   // A click acts on the row it hit, even while a newer search is in flight.
   const activate = async (index: number, clicked = false) => {
+    if (opening) return;
     const action = returnAction({
       query: clicked ? resultsQuery ?? '' : query,
       resultsQuery,
@@ -116,11 +119,24 @@
     });
     if (action.kind === 'search') return search(action.query);
     if (action.kind === 'none') return;
-    // Reset before awaiting so a second Return cannot activate again.
-    reset();
-    if (action.kind === 'copy')
+    if (action.kind === 'copy') {
+      reset();
       await navigator.clipboard.writeText(action.value);
-    else await invoke('open_command', { path: action.path });
+    } else {
+      const request = generation;
+      opening = true;
+      try {
+        await invoke('open_command', { path: action.path });
+      } catch {
+        if (request === generation) {
+          opening = false;
+          footerText = 'Couldn’t open item';
+        }
+        return;
+      }
+      if (request !== generation) return;
+      reset();
+    }
     await appWindow.hide();
   };
 
