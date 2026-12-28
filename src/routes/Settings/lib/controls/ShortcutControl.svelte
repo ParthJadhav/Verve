@@ -67,7 +67,8 @@
 
 <style>
   .shortcut-control {
-    width: 30%;
+    width: 100%;
+    min-height: 32px;
     display: flex;
     flex-direction: row;
     align-items: center;

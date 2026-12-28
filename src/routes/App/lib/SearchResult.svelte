@@ -3,19 +3,12 @@
   export let resultType: number;
   export let selected: number;
 
-  import { appWindow, LogicalSize } from '@tauri-apps/api/window';
-  import { afterUpdate, createEventDispatcher } from 'svelte';
+  import { createEventDispatcher } from 'svelte';
   import CalculationResult from './CalculationResult.svelte';
   import FileSearchResult from './FileSearchResult.svelte';
   import { CALCULATION_RESULT, VISIBLE_RESULTS } from './launcher';
 
   const dispatch = createEventDispatcher<{ activate: number }>();
-
-  // Focus stays in the search field; rows are highlighted, never focused.
-  afterUpdate(async () => {
-    const height = document.getElementsByClassName('container')[0].clientHeight;
-    await appWindow.setSize(new LogicalSize(750, height));
-  });
 </script>
 
 <div class="searchResults" role="listbox" aria-label="Results">
@@ -39,6 +32,12 @@
 </div>
 
 <style>
+  .searchResults:not(:empty) {
+    display: flex;
+    flex-direction: column;
+    padding-top: 6px;
+  }
+
   :global(.searchResultFocused) {
     background: var(--highlight-overlay) !important;
     outline: 0 !important;

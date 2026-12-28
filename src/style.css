@@ -23,8 +23,8 @@ body {
 }
 
 .seperator {
-  position: relative;
-  width: 750px;
-  border: 1px solid var(--highlight-overlay);
-  margin-bottom: 40px;
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--highlight-overlay);
+  margin: 0;
 }

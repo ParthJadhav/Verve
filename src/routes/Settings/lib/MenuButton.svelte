@@ -12,18 +12,25 @@
 </script>
 
 <div class={active ? 'tab-button' : 'tab-button active-tab'}>
-  {#await getIconPath(icon) then iconPath}
-    <img src={iconPath} alt="general" />
-  {/await}
+  <span class="icon">
+    {#await getIconPath(icon) then iconPath}
+      <img src={iconPath} alt="general" />
+    {/await}
+  </span>
   <p class="button-text">{text}</p>
 </div>
 
 <style>
+  .icon,
+  img {
+    width: 28px;
+    height: 28px;
+  }
+
   .button-text {
     font-size: 14px;
     color: var(--primary-text-color);
-    margin-top: 5px;
-    margin-bottom: 0;
+    margin: 0;
   }
 
   .tab-button {
@@ -31,10 +38,11 @@
     flex-direction: column;
     align-items: center;
     padding: 2px;
+    gap: 4px;
   }
 
   .active-tab {
-    padding: 10px;
+    padding: 8px;
     background-color: var(--secondary-bg-color);
     border-radius: 10px;
   }

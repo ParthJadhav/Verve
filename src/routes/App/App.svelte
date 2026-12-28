@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterUpdate } from 'svelte';
   import { appWindow, LogicalSize } from '@tauri-apps/api/window';
   import SearchBar from './lib/SearchBar.svelte';
   import Footer from './lib/Footer.svelte';
@@ -50,9 +51,10 @@
     appState.settings = false;
   };
 
-  $: if (appState.app || appState.settings) {
-    void appWindow.setSize(new LogicalSize(750, appState.settings ? 352 : 100));
-  }
+  let container: HTMLElement;
+  afterUpdate(() => {
+    void appWindow.setSize(new LogicalSize(750, container.clientHeight));
+  });
 
   const search = async (searchPrompt: string) => {
     footerText = 'Loading...';
@@ -190,7 +192,7 @@
 
 <svelte:window on:blur={onBlur} on:keydown={handleKeydown} />
 
-<main class="container">
+<main class="container" bind:this={container}>
   {#if appState.app}
     <SearchBar bind:input on:input={handleInput} />
     <SearchResult
@@ -208,8 +210,7 @@
 
 <style>
   .container {
-    height: 100%;
-    width: 750px;
+    width: 100%;
     background-color: var(--primary-bg-color);
     border-radius: 10px;
   }

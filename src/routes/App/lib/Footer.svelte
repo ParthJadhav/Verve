@@ -12,6 +12,11 @@
     color: var(--secondary-text-color);
     font-family: Helvetica;
     font-style: normal;
-    margin-top: 8px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 0;
+    line-height: 16px;
+    padding: 6px 16px;
   }
 </style>
