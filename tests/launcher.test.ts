@@ -57,6 +57,7 @@ test('only a plain, non-repeated Return activates', () => {
   assert.equal(isActivation({ key: 'Enter', repeat: true }), false);
   assert.equal(isActivation({ key: 'Enter', isComposing: true }), false);
   assert.equal(isActivation({ key: 'Enter', metaKey: true }), false);
+  assert.equal(isActivation({ key: 'Enter', shiftKey: true }), false);
 });
 
 test('Return opens the highlighted result of the current query only', () => {

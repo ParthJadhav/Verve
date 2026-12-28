@@ -10,6 +10,7 @@ export interface KeyLike {
   ctrlKey?: boolean;
   metaKey?: boolean;
   altKey?: boolean;
+  shiftKey?: boolean;
   repeat?: boolean;
   isComposing?: boolean;
 }
@@ -62,7 +63,8 @@ export const isActivation = (event: KeyLike) =>
   !event.isComposing &&
   !event.metaKey &&
   !event.ctrlKey &&
-  !event.altKey;
+  !event.altKey &&
+  !event.shiftKey;
 
 // A slash query with a name: something besides slashes and spaces.
 export const isFileSearch = (query: string) =>
