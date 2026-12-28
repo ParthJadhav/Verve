@@ -5,6 +5,8 @@ export interface RecorderKey {
   ctrlKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
+  type?: string;
+  repeat?: boolean;
 }
 
 export type Recording =
@@ -24,6 +26,10 @@ export const record = (event: RecorderKey): Recording => {
     event.shiftKey && 'Shift',
   ].filter((name): name is string => Boolean(name));
 
+  // A shortcut starts with a fresh press. A key that was already down when the
+  // modifier was pressed still sends repeats and a release that carry it.
+  if (event.type === 'keyup' || event.repeat)
+    return { kind: 'pending', keys: modifiers };
   if (event.key === 'Escape' && modifiers.length === 0)
     return { kind: 'cancel' };
   // Shift alone would take a capital letter away from every other app.
