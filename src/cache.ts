@@ -8,10 +8,8 @@ export const icons = new Map<string, Promise<string>>();
 export const loginItemOverride = writable<boolean | undefined>(undefined);
 let loginItemRequest = 0;
 
-export async function applyLoginItem(enable: boolean, saving?: Promise<void>) {
+export async function applyLoginItem(enable: boolean) {
   const request = ++loginItemRequest;
-  await saving;
-  if (request !== loginItemRequest) return;
   const done = await invoke<boolean>('launch_on_login', { enable });
   if (request !== loginItemRequest) return;
   const listed =
