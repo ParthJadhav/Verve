@@ -75,7 +75,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 
 // `saved` is what preferences.json holds, or its text when that is not valid.
 // `replies` are the results of Verve's own commands, or promises of them, and
-// can be changed while the app runs.
+// can be changed while the app runs. `writeFile` only settles saving.
 const launch = async (
   saved: object | string = {},
   replies: Record<string, unknown> = {}
@@ -123,8 +123,6 @@ const launch = async (
         if (cmd === 'open_command') opened.push(path);
         if (cmd === 'launch_on_login') logins.push(enable);
         if (cmd === 'show_menu_bar_icon') icons.push(visible);
-        if (message?.cmd === 'writeFile')
-          saved = JSON.parse(Buffer.from(message.contents).toString());
         const reply = {
           handle_input: [['/Applications/Safari.app'], 0, 1],
           // Theme colours are missing from it, which leaves the defaults.
@@ -139,6 +137,10 @@ const launch = async (
         let value;
         try {
           value = await reply;
+          if (message?.cmd === 'writeFile') {
+            await replies.writeFile;
+            saved = JSON.parse(Buffer.from(message.contents).toString());
+          }
         } catch (reason) {
           window[`_${error}`](reason);
           return;
@@ -191,12 +193,14 @@ const launch = async (
     saved: () => saved as Record<string, unknown>,
     startsAtLogin: () => checkBox('launch-on-login-checkbox').checked,
     showsIcon: () => checkBox('menu-bar-icon-checkbox').checked,
-    // Like a browser, a click changes the box before anything hears about it.
+    // Like a browser, a click changes the box before anything hears about it,
+    // and changes it back when it is prevented.
     click: async (id: string) => {
       const input = checkBox(id);
       input.checked = !input.checked;
-      input.dispatchEvent(new Event('click'));
-      input.dispatchEvent(new Event('change'));
+      if (input.dispatchEvent(new Event('click', { cancelable: true })))
+        input.dispatchEvent(new Event('change'));
+      else input.checked = !input.checked;
       await settle();
     },
     text: () => root.textContent.trim(),
@@ -359,6 +363,111 @@ test('a slow removal check cannot override a later successful removal', async ()
   await settle();
   assert.equal(app.startsAtLogin(), false);
   assert.deepEqual(app.logins, [true, false, true, false]);
+});
+
+// A browser only logs a rejection the app leaves unhandled. Node would end the
+// test there, before it can check what the switch shows.
+const refuseSave = async (saving: PromiseWithResolvers<void>) => {
+  const listeners = process.listeners('unhandledRejection');
+  process.removeAllListeners('unhandledRejection');
+  process.on('unhandledRejection', () => {});
+  saving.reject('read-only file');
+  await settle();
+  process.removeAllListeners('unhandledRejection');
+  for (const listener of listeners) process.on('unhandledRejection', listener);
+};
+
+for (const before of [false, true]) {
+  const [was, wanted] = before ? ['on', 'off'] : ['off', 'on'];
+
+  test(`start at login stays ${was} when turning it ${wanted} cannot be saved`, async () => {
+    const replies: Record<string, unknown> = { launch_on_login: true };
+    const app = await launch({ launch_on_login: before }, replies);
+    await app.openSettings();
+    for (const attempt of [1, 2]) {
+      const saving = Promise.withResolvers<void>();
+      replies.writeFile = saving.promise;
+      await app.click('launch-on-login-checkbox');
+      await refuseSave(saving);
+      assert.equal(app.startsAtLogin(), before, `attempt ${attempt}`);
+    }
+    await app.blur();
+    await app.openSettings();
+    assert.equal(app.startsAtLogin(), before);
+    // Only the request made at launch: macOS never hears about a failed save.
+    assert.deepEqual(app.logins, [before]);
+    assert.equal(app.saved().launch_on_login, before);
+
+    replies.writeFile = undefined;
+    await app.click('launch-on-login-checkbox');
+    assert.equal(app.startsAtLogin(), !before);
+    assert.deepEqual(app.logins, [before, !before]);
+    assert.equal(app.saved().launch_on_login, !before);
+  });
+}
+
+test('a failed save does not turn a missing start at login into a choice', async () => {
+  const replies: Record<string, unknown> = {
+    is_login_item: true,
+    launch_on_login: true,
+  };
+  const app = await launch({}, replies);
+  await app.openSettings();
+  const saving = Promise.withResolvers<void>();
+  replies.writeFile = saving.promise;
+  await app.click('launch-on-login-checkbox');
+  await refuseSave(saving);
+  assert.equal(app.startsAtLogin(), true);
+  assert.deepEqual(app.logins, []);
+
+  replies.writeFile = undefined;
+  await app.click('menu-bar-icon-checkbox');
+  assert.ok(!('launch_on_login' in app.saved()));
+
+  // Settings still asks the Mac, which may have changed since.
+  replies.is_login_item = false;
+  await app.blur();
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), false);
+});
+
+test('a failed save shows what macOS did after refusing a change', async () => {
+  const replies: Record<string, unknown> = {
+    launch_on_login: false,
+    is_login_item: false,
+  };
+  const app = await launch({ launch_on_login: true }, replies);
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), false);
+  const saving = Promise.withResolvers<void>();
+  replies.writeFile = saving.promise;
+  await app.click('launch-on-login-checkbox');
+  await refuseSave(saving);
+  assert.equal(app.startsAtLogin(), false);
+
+  // The choice to retry at the next launch is still there.
+  replies.writeFile = undefined;
+  await app.click('menu-bar-icon-checkbox');
+  assert.equal(app.saved().launch_on_login, true);
+  assert.deepEqual(app.logins, [true]);
+});
+
+test('clicks wait while start at login is being saved', async () => {
+  const saving = Promise.withResolvers<void>();
+  const replies: Record<string, unknown> = {
+    launch_on_login: true,
+    writeFile: saving.promise,
+  };
+  const app = await launch({ launch_on_login: false }, replies);
+  await app.openSettings();
+  await app.click('launch-on-login-checkbox');
+  await app.click('launch-on-login-checkbox');
+  assert.equal(app.startsAtLogin(), true);
+  assert.deepEqual(app.logins, [false]);
+
+  await refuseSave(saving);
+  assert.equal(app.startsAtLogin(), false);
+  assert.deepEqual(app.logins, [false]);
 });
 
 test('start at login follows the switch when nothing fails', async () => {
