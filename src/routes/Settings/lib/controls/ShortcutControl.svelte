@@ -7,23 +7,30 @@
   let shortcut: string = preferences.get('shortcut');
   let recording = false;
   let keys: string[] = [];
-  let rejected = false;
+  let status: 'idle' | 'saving' | 'saved' | 'unavailable' | 'unsaved' = 'idle';
 
   async function save(recorded: string[]) {
+    status = 'saving';
     try {
       // The old shortcut keeps working unless the new one is accepted.
       shortcut = await invoke<string>('set_shortcut', {
         shortcut: recorded.join('+'),
       });
     } catch {
-      rejected = true;
+      status = 'unavailable';
       return;
     }
     preferences.set('shortcut', shortcut);
-    await writeTextFile(
-      `${paths.get('appDataDirPath')}/preferences.json`,
-      JSON.stringify(Object.fromEntries(preferences), null, 4)
-    );
+    try {
+      await writeTextFile(
+        `${paths.get('appDataDirPath')}/preferences.json`,
+        JSON.stringify(Object.fromEntries(preferences), null, 4)
+      );
+      status = 'saved';
+    } catch {
+      // The shortcut is active for this session, but was not persisted.
+      status = 'unsaved';
+    }
   }
 
   function handleKey(event: KeyboardEvent) {
@@ -42,13 +49,15 @@
 
   function startRecording() {
     keys = [];
-    rejected = false;
+    status = 'idle';
     recording = true;
   }
 
   $: label = recording
     ? formatShortcut(keys) || 'Recording...'
-    : rejected
+    : status === 'unsaved'
+    ? 'Not saved'
+    : status === 'unavailable'
     ? 'Not available'
     : formatShortcut(shortcut.split('+'));
 </script>
@@ -61,6 +70,9 @@
     id="key-recorder"
     type="button"
     value={label}
+    disabled={status === 'saving'}
+    class:saved={status === 'saved'}
+    class:rejected={status === 'unavailable' || status === 'unsaved'}
     on:click={startRecording}
   />
 </div>
@@ -87,5 +99,24 @@
     font-size: 12px;
     font-weight: bold;
     text-transform: uppercase;
+  }
+  .saved {
+    --feedback: #4ade80;
+  }
+  .rejected {
+    --feedback: #f87171;
+  }
+  .saved,
+  .rejected {
+    animation: feedback 900ms ease-out;
+  }
+  @keyframes feedback {
+    0%,
+    40% {
+      box-shadow: 0 0 0 2px var(--feedback);
+    }
+    100% {
+      box-shadow: 0 0 0 2px transparent;
+    }
   }
 </style>
