@@ -17,6 +17,13 @@ test('search and footer keep their padding inside the launcher', () => {
   assert.match(footer, /padding: 6px 16px/);
 });
 
+test('browser default margins do not shift the search field or hotkey', () => {
+  const search = component('App/lib/SearchBar');
+  assert.match(search, /#searchBarInput\s*\{[^}]*width: 100%;[^}]*margin: 0;/);
+  const shortcut = component('Settings/lib/controls/ShortcutControl');
+  assert.match(shortcut, /#key-recorder\s*\{[^}]*margin: 0;/);
+});
+
 test('long result names can use space left by the path', () => {
   const row = component('App/lib/FileSearchResult');
   assert.doesNotMatch(row, /width: 250px/);

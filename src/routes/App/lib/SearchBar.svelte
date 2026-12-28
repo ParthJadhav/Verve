@@ -23,6 +23,7 @@
     box-sizing: border-box;
     width: 100%;
     height: 56px;
+    margin: 0;
   }
 
   #searchBarInput::placeholder {
