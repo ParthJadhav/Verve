@@ -286,6 +286,70 @@ test('start at login goes back to off each time turning it on fails', async () =
   assert.equal(app.startsAtLogin(), true);
 });
 
+test('refused removal restores start at login until a retry succeeds', async () => {
+  const replies = { launch_on_login: true, is_login_item: true };
+  const app = await launch({ launch_on_login: true }, replies);
+  await app.openSettings();
+  replies.launch_on_login = false;
+  for (const attempt of [1, 2]) {
+    await app.click('launch-on-login-checkbox');
+    assert.equal(app.startsAtLogin(), true, `attempt ${attempt}`);
+    assert.equal(app.saved().launch_on_login, false);
+  }
+  assert.equal(app.calls.filter(cmd => cmd === 'is_login_item').length, 2);
+  await app.blur();
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), true);
+
+  replies.launch_on_login = true;
+  await app.click('launch-on-login-checkbox');
+  assert.equal(app.startsAtLogin(), false);
+  await app.blur();
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), false);
+  assert.deepEqual(app.logins, [true, false, false, false]);
+});
+
+test('failed removal at startup shows the login item and keeps the choice', async () => {
+  const app = await launch(
+    { launch_on_login: false },
+    { launch_on_login: false, is_login_item: true }
+  );
+  await app.openSettings();
+  assert.equal(app.startsAtLogin(), true);
+  await app.click('menu-bar-icon-checkbox');
+  assert.equal(app.saved().launch_on_login, false);
+});
+
+test('failed registration shows on if Verve is already a login item', async () => {
+  const replies = { launch_on_login: true, is_login_item: true };
+  const app = await launch({ launch_on_login: false }, replies);
+  await app.openSettings();
+  replies.launch_on_login = false;
+  await app.click('launch-on-login-checkbox');
+  assert.equal(app.startsAtLogin(), true);
+});
+
+test('a slow removal check cannot override a later successful removal', async () => {
+  let answer = (_: boolean) => {};
+  const replies = {
+    launch_on_login: true,
+    is_login_item: new Promise<boolean>(resolve => (answer = resolve)),
+  };
+  const app = await launch({ launch_on_login: true }, replies);
+  await app.openSettings();
+  replies.launch_on_login = false;
+  await app.click('launch-on-login-checkbox');
+  assert.ok(app.calls.includes('is_login_item'));
+  replies.launch_on_login = true;
+  await app.click('launch-on-login-checkbox');
+  await app.click('launch-on-login-checkbox');
+  answer(true);
+  await settle();
+  assert.equal(app.startsAtLogin(), false);
+  assert.deepEqual(app.logins, [true, false, true, false]);
+});
+
 test('start at login follows the switch when nothing fails', async () => {
   const replies = { launch_on_login: true };
   const app = await launch({ launch_on_login: true }, replies);

@@ -3,7 +3,7 @@
   import ShortcutControl from './lib/controls/ShortcutControl.svelte';
   import StartAtLoginControl from './lib/controls/StartAtLoginControl.svelte';
   import MenuBarIconControl from './lib/controls/MenuBarIconControl.svelte';
-  import { loginItemFailed, preferences } from '../../cache';
+  import { loginItemOverride, preferences } from '../../cache';
   import { invoke } from '@tauri-apps/api/tauri';
 
   // Without a saved choice, the switch shows what the Mac is set to do. Kept
@@ -23,8 +23,9 @@
   <div class="controls">
     <ShortcutControl />
     <StartAtLoginControl
-      startAtLogin={(preferences.get('launch_on_login') ?? isLoginItem) &&
-        !$loginItemFailed}
+      startAtLogin={$loginItemOverride ??
+        preferences.get('launch_on_login') ??
+        isLoginItem}
     />
     <MenuBarIconControl menuBarIcon={preferences.get('menu_bar_icon')} />
   </div>

@@ -5,7 +5,7 @@ import { appWindow } from '@tauri-apps/api/window';
 import { appDataDir, join } from '@tauri-apps/api/path';
 import { readTextFile } from '@tauri-apps/api/fs';
 import { invoke } from '@tauri-apps/api/tauri';
-import { loginItemFailed, preferences, paths } from './cache';
+import { applyLoginItem, preferences, paths } from './cache';
 import {
   completePreferences,
   DEFAULT_SHORTCUT,
@@ -60,10 +60,7 @@ const readSettings = async (file: string) => {
 
   const setUpLoginItem = async () => {
     const launchOnLogin = preferences.get('launch_on_login');
-    if (typeof launchOnLogin === 'boolean') {
-      const done = await invoke('launch_on_login', { enable: launchOnLogin });
-      loginItemFailed.set(launchOnLogin && done === false);
-    }
+    if (typeof launchOnLogin === 'boolean') await applyLoginItem(launchOnLogin);
   };
 
   if (await invoke<boolean>('first_launch')) {
