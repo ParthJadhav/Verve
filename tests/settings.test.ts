@@ -98,6 +98,33 @@ test('keys that would break typing are not recorded', () => {
   assert.deepEqual(press('Escape', 'Escape'), { kind: 'cancel' });
 });
 
+test('releases and repeats only update the modifiers shown', () => {
+  const control = {
+    code: 'KeyA',
+    key: 'a',
+    metaKey: false,
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  };
+  const pending = { kind: 'pending', keys: ['Control'] };
+  assert.deepEqual(record({ ...control, type: 'keyup' }), pending);
+  assert.deepEqual(
+    record({ ...control, type: 'keydown', repeat: true }),
+    pending
+  );
+  assert.deepEqual(record({ ...control, type: 'keydown', repeat: false }), {
+    kind: 'done',
+    keys: ['Control', 'A'],
+  });
+
+  const f5 = { ...control, key: 'F5', code: 'F5', ctrlKey: false };
+  assert.deepEqual(record({ ...f5, type: 'keyup' }), {
+    kind: 'pending',
+    keys: [],
+  });
+});
+
 test('shortcuts display with macOS symbols', () => {
   assert.equal(formatShortcut(['Command', 'Alt', '1']), '⌘ + ⌥ + 1');
 });

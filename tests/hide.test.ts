@@ -85,6 +85,7 @@ const launch = async (
   const opened: string[] = [];
   const logins: boolean[] = [];
   const icons: boolean[] = [];
+  const shortcuts: string[] = [];
   const document = Object.assign(new EventTarget(), {
     createEvent: () => ({
       detail: undefined as unknown,
@@ -118,11 +119,13 @@ const launch = async (
         message,
         enable,
         visible,
+        shortcut,
       }: any) => {
         calls.push(message?.data?.cmd?.type ?? cmd);
         if (cmd === 'open_command') opened.push(path);
         if (cmd === 'launch_on_login') logins.push(enable);
         if (cmd === 'show_menu_bar_icon') icons.push(visible);
+        if (cmd === 'set_shortcut') shortcuts.push(shortcut);
         const reply = {
           handle_input: [['/Applications/Safari.app'], 0, 1],
           // Theme colours are missing from it, which leaves the defaults.
@@ -162,12 +165,13 @@ const launch = async (
   });
   await settle();
 
-  const press = async (keys: object) => {
-    const event = new Event('keydown', { cancelable: true });
+  const sendKey = async (type: string, keys: object) => {
+    const event = new Event(type, { cancelable: true });
     window.dispatchEvent(Object.assign(event, keys));
     await settle();
     return event;
   };
+  const press = (keys: object) => sendKey('keydown', keys);
 
   const checkBox = (id: string) => {
     const input = root.find('input', id);
@@ -189,7 +193,11 @@ const launch = async (
     logins,
     // Each request to show or hide the menu bar icon.
     icons,
+    // Each shortcut Verve was asked to use.
+    shortcuts,
     press,
+    release: (keys: object) => sendKey('keyup', keys),
+    recorder: () => checkBox('key-recorder').value,
     saved: () => saved as Record<string, unknown>,
     startsAtLogin: () => checkBox('launch-on-login-checkbox').checked,
     showsIcon: () => checkBox('menu-bar-icon-checkbox').checked,
@@ -814,4 +822,60 @@ test('a slash asks for a filename until there is one to search for', async () =>
   // Deleting the name takes its results away and asks for one again.
   await app.search('/', /Type a filename to search/);
   await app.search('', /verve\.app/);
+});
+
+const CONTROL = { key: 'Control', code: 'ControlLeft' };
+const A = { key: 'a', code: 'KeyA' };
+
+test('a key held before its modifier is not recorded as a shortcut', async () => {
+  const app = await launch(
+    { shortcut: 'Alt+Space' },
+    { set_shortcut: 'Control+K' }
+  );
+  await app.openSettings();
+  await app.click('key-recorder');
+  await app.press(A);
+  assert.equal(app.recorder(), 'Recording...');
+  await app.press({ ...CONTROL, ctrlKey: true });
+  const released = await app.release({ ...A, ctrlKey: true });
+  assert.deepEqual(app.shortcuts, []);
+  assert.equal(app.saved().shortcut, 'Alt+Space');
+  assert.equal(app.recorder(), '⌃');
+  assert.ok(released.defaultPrevented);
+
+  // Letting go of the modifier clears it from the preview.
+  await app.release(CONTROL);
+  assert.equal(app.recorder(), 'Recording...');
+
+  const K = { key: 'k', code: 'KeyK', ctrlKey: true };
+  await app.press({ ...CONTROL, ctrlKey: true });
+  await app.press(K);
+  assert.deepEqual(app.shortcuts, ['Control+K']);
+  await app.release(K);
+  await app.release(CONTROL);
+  assert.deepEqual(app.shortcuts, ['Control+K']);
+  assert.equal(app.saved().shortcut, 'Control+K');
+  assert.equal(app.recorder(), '⌃ + K');
+});
+
+test('a held key that repeats is not recorded as a shortcut', async () => {
+  const app = await launch(
+    { shortcut: 'Alt+Space' },
+    { set_shortcut: 'Control+A' }
+  );
+  await app.openSettings();
+  await app.click('key-recorder');
+  await app.press(A);
+  await app.press({ ...A, repeat: true });
+  await app.press({ ...CONTROL, ctrlKey: true });
+  await app.press({ ...A, ctrlKey: true, repeat: true });
+  assert.deepEqual(app.shortcuts, []);
+  assert.equal(app.recorder(), '⌃');
+
+  // Pressing the same key again while Control is held is a real shortcut.
+  await app.release({ ...A, ctrlKey: true });
+  await app.press({ ...A, ctrlKey: true });
+  assert.deepEqual(app.shortcuts, ['Control+A']);
+  assert.equal(app.saved().shortcut, 'Control+A');
+  assert.equal(app.recorder(), '⌃ + A');
 });
