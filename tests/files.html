@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Long file results</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      const ipc = window.__TAURI_IPC__;
+      window.__TAURI_IPC__ = message => {
+        if (message.cmd !== 'handle_input') return ipc(message);
+        const folder = '/Users/you/Documents/Quarterly financial reports/';
+        const files = [
+          'Annual operating budget and forecast - North America.pdf',
+          'Annual operating budget and forecast - South America.pdf',
+          'Annual operating budget and forecast - Europe and Central Asia.pdf',
+        ];
+        window[`_${message.callback}`]([
+          files.map(name => folder + name),
+          0.12,
+          2,
+        ]);
+      };
+      await import('../src/main.ts');
+    </script>
+  </body>
+</html>
