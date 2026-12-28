@@ -147,7 +147,17 @@ const launch = async (
       },
     }
   );
-  run(window, document, { appVersion: 'Mac', userAgent: 'Mac' });
+  const copies: string[] = [];
+  run(window, document, {
+    appVersion: 'Mac',
+    userAgent: 'Mac',
+    clipboard: {
+      writeText(value: string) {
+        copies.push(value);
+        return replies.writeText;
+      },
+    },
+  });
   await settle();
 
   const press = async (keys: object) => {
@@ -166,6 +176,7 @@ const launch = async (
   return {
     calls,
     opened,
+    copies,
     clickResult: async () => {
       const row = root.find('button');
       assert.ok(row);
@@ -550,6 +561,70 @@ test('a late open failure leaves a dismissed launcher clear', async () => {
   await app.pressReturn();
   await app.blur();
   pending.reject('missing app');
+  await settle();
+  assert.equal(app.text(), 'verve.app');
+});
+
+test('a failed copy keeps the calculation for a single retry', async () => {
+  const pending = Promise.withResolvers<void>();
+  const replies = { handle_input: [['4'], 0, 3], writeText: pending.promise };
+  const app = await launch({}, replies);
+  await app.search('2+2', /Copy Answer/);
+  await app.pressReturn();
+  assert.equal(app.field(), '2+2');
+  assert.match(app.text(), /4/);
+  await app.pressReturn();
+  await app.clickResult();
+  assert.deepEqual(app.copies, ['4']);
+
+  pending.reject('clipboard access denied');
+  await settle();
+  assert.equal(app.field(), '2+2');
+  assert.match(app.text(), /4/);
+  assert.match(app.text(), /Couldn’t copy answer/);
+  assert.ok(!app.calls.includes('hide'));
+
+  replies.writeText = Promise.resolve();
+  await app.pressReturn();
+  assert.deepEqual(app.copies, ['4', '4']);
+  assert.equal(app.field(), '');
+  assert.equal(app.text(), 'verve.app');
+  assert.equal(app.calls.filter(call => call === 'hide').length, 1);
+});
+
+test('a click can retry copying without hiding a newer search', async () => {
+  const pending = Promise.withResolvers<void>();
+  const replies = { handle_input: [['4'], 0, 3], writeText: pending.promise };
+  const app = await launch({}, replies);
+  await app.search('2+2', /Copy Answer/);
+  await app.clickResult();
+  pending.reject('clipboard access denied');
+  await settle();
+  assert.match(app.text(), /Couldn’t copy answer/);
+
+  const retry = Promise.withResolvers<void>();
+  replies.writeText = retry.promise;
+  await app.clickResult();
+  assert.deepEqual(app.copies, ['4', '4']);
+  replies.handle_input = [['9'], 0, 3];
+  await app.search('3*3', /Copy Answer/);
+  retry.resolve();
+  await settle();
+  assert.equal(app.field(), '3*3');
+  assert.match(app.text(), /9/);
+  assert.ok(!app.calls.includes('hide'));
+});
+
+test('a late copy failure leaves a dismissed launcher clear', async () => {
+  const pending = Promise.withResolvers<void>();
+  const app = await launch(
+    {},
+    { handle_input: [['4'], 0, 3], writeText: pending.promise }
+  );
+  await app.search('2+2', /Copy Answer/);
+  await app.pressReturn();
+  await app.blur();
+  pending.reject('clipboard access denied');
   await settle();
   assert.equal(app.text(), 'verve.app');
 });

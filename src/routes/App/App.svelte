@@ -119,24 +119,26 @@
     });
     if (action.kind === 'search') return search(action.query);
     if (action.kind === 'none') return;
-    if (action.kind === 'copy') {
-      reset();
-      await navigator.clipboard.writeText(action.value);
-    } else {
-      const request = generation;
-      opening = true;
-      try {
+    const request = generation;
+    opening = true;
+    try {
+      if (action.kind === 'copy') {
+        await navigator.clipboard.writeText(action.value);
+      } else {
         await invoke('open_command', { path: action.path });
-      } catch {
-        if (request === generation) {
-          opening = false;
-          footerText = 'Couldn’t open item';
-        }
-        return;
       }
-      if (request !== generation) return;
-      reset();
+    } catch {
+      if (request === generation) {
+        opening = false;
+        footerText =
+          action.kind === 'copy'
+            ? 'Couldn’t copy answer'
+            : 'Couldn’t open item';
+      }
+      return;
     }
+    if (request !== generation) return;
+    reset();
     await appWindow.hide();
   };
 
