@@ -27,6 +27,9 @@ class Element extends EventTarget {
   id = '';
   value = '';
   checked = false;
+  get clientHeight() {
+    return this.find('input', 'key-recorder') ? 268 : 84;
+  }
   children: Element[] = [];
   parentNode: Element | null = null;
   classList = { add() {}, remove() {} };
@@ -82,6 +85,7 @@ const launch = async (
 ) => {
   const root = new Element('div');
   const calls: string[] = [];
+  const sizes: { width: number; height: number }[] = [];
   const opened: string[] = [];
   const logins: boolean[] = [];
   const icons: boolean[] = [];
@@ -122,6 +126,8 @@ const launch = async (
         shortcut,
       }: any) => {
         calls.push(message?.data?.cmd?.type ?? cmd);
+        if (message?.data?.cmd?.type === 'setSize')
+          sizes.push(message.data.cmd.payload.data);
         if (cmd === 'open_command') opened.push(path);
         if (cmd === 'launch_on_login') logins.push(enable);
         if (cmd === 'show_menu_bar_icon') icons.push(visible);
@@ -181,6 +187,7 @@ const launch = async (
 
   return {
     calls,
+    sizes,
     opened,
     copies,
     clickResult: async () => {
@@ -235,6 +242,14 @@ const launch = async (
     },
   };
 };
+
+test('Settings and the launcher resize to the current panel after layout', async () => {
+  const app = await launch();
+  await app.openSettings();
+  assert.deepEqual(app.sizes.at(-1), { width: 750, height: 268 });
+  await app.blur();
+  assert.deepEqual(app.sizes.at(-1), { width: 750, height: 84 });
+});
 
 test('hiding clears the search field, results and footer', async () => {
   const app = await launch();

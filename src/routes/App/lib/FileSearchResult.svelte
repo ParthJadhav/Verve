@@ -38,8 +38,9 @@
 
 <style>
   .resultPathDiv {
-    position: relative;
-    right: 0%;
+    margin-left: 16px;
+    min-width: 0;
+    max-width: 40%;
   }
 
   .resultPathText {
@@ -50,7 +51,6 @@
     line-height: 20px;
     margin: 0;
     color: var(--secondary-text-color);
-    width: 250px;
     text-align: right;
     white-space: nowrap;
     overflow: hidden;
@@ -59,13 +59,13 @@
 
   .searchResult {
     margin-top: 7px;
-    margin-left: 12px;
+    margin-inline: 12px;
     box-sizing: border-box;
     display: flex;
     flex-direction: row;
     align-items: center;
     padding: 0px 12px;
-    width: 726px;
+    width: calc(100% - 24px);
     height: 43px;
     background: transparent;
     border: none;
@@ -78,14 +78,13 @@
     display: flex;
     flex-direction: row;
     align-items: center;
-    flex: none;
-    order: 0;
-    flex-grow: 0;
-    margin-right: auto;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .icon {
     display: inline-flex;
+    flex: none;
     width: 24px;
     height: 24px;
     margin-right: 8px;
@@ -100,7 +99,6 @@
     margin: 0;
     color: var(--primary-text-color);
     text-align: left;
-    width: 250px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

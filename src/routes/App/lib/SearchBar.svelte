@@ -6,29 +6,35 @@
   });
 </script>
 
-<div>
-  <form action="" id="searchBarForm" on:submit|preventDefault>
-    <input
-      type="text"
-      placeholder="search"
-      id="searchBarInput"
-      bind:this={input}
-      on:input
-      spellcheck="false"
-    />
-  </form>
-</div>
+<form action="" id="searchBarForm" on:submit|preventDefault>
+  <input
+    type="text"
+    placeholder="Search"
+    id="searchBarInput"
+    bind:this={input}
+    on:input
+    spellcheck="false"
+  />
+</form>
 
 <style>
-  div {
-    margin-bottom: 16px;
-  }
+  #searchBarForm,
   #searchBarInput {
+    box-sizing: border-box;
     width: 100%;
     height: 56px;
+    margin: 0;
+  }
+
+  #searchBarInput::placeholder {
+    color: var(--secondary-text-color);
+    opacity: 1;
+  }
+
+  #searchBarInput {
     border-radius: 8px 8px 0px 0px;
     background: var(--dark-overlay);
-    padding-left: 16px;
+    padding: 0 16px;
     border: none;
     border-bottom: 1px solid var(--highlight-overlay);
     font-family: Helvetica;
@@ -41,8 +47,6 @@
   }
 
   #searchBarForm {
-    width: 733px;
-    height: 56px;
     background: transparent;
     border-radius: 10px;
     border: none;

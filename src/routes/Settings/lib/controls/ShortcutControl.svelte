@@ -67,7 +67,8 @@
 
 <style>
   .shortcut-control {
-    width: 30%;
+    width: 100%;
+    min-height: 32px;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -81,6 +82,7 @@
   #key-recorder {
     background: var(--secondary-bg-color);
     border-radius: 4px;
+    margin: 0;
     padding: 8px;
     border: none;
     color: var(--primary-text-color);

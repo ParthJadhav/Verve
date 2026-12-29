@@ -23,11 +23,11 @@
     align-items: center;
     border: none;
     border-radius: 8px;
-    width: 726px;
+    width: calc(100% - 24px);
     height: 43px;
     background-color: var(--highlight-overlay);
     margin-top: 7px;
-    margin-left: 12px;
+    margin-inline: 12px;
   }
   .calculation-button {
     display: flex;

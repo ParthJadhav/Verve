@@ -15,9 +15,7 @@
 
 <div class="Settings prevent-select">
   <div class="menu-buttons">
-    <div class="general-button">
-      <MenuButton icon="setting" text="General" />
-    </div>
+    <MenuButton icon="setting" text="General" />
   </div>
   <hr class="seperator" />
   <div class="controls">
@@ -32,41 +30,29 @@
 </div>
 
 <style>
-  .general-button {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 40px;
-    width: 55px;
-    height: 53.2px;
-  }
-
   .menu-buttons {
     display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 40px;
-    padding: 20px;
-    margin-left: 25%;
-    width: 50%;
+    justify-content: center;
+    padding: 12px 0;
   }
 
   .controls {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 40px;
+    width: min(300px, calc(100% - 48px));
+    margin: 0 auto;
+    padding: 24px 0;
+    gap: 16px;
   }
 
   .Settings {
     position: relative;
     width: 100%;
-    height: 352px;
     background: var(--primary-bg-color);
     border-radius: 10px;
     align-items: center;
     text-align: center;
-    margin-bottom: 50px;
   }
 
   .prevent-select {
