@@ -52,12 +52,22 @@ pub async fn handle_input(input: String, request: u64) -> (Vec<String>, f32, i32
 
 #[tauri::command]
 pub async fn open_command(path: &str) -> Result<(), String> {
-    let path = path.to_owned();
-    let status =
-        tauri::async_runtime::spawn_blocking(move || Command::new("open").arg(path).status())
-            .await
-            .map_err(|err| err.to_string())?
-            .map_err(|err| err.to_string())?;
+    run_open(&[path]).await
+}
+
+/// Selects the item in a Finder window instead of opening it.
+#[tauri::command]
+pub async fn reveal_command(path: &str) -> Result<(), String> {
+    run_open(&["-R", path]).await
+}
+
+async fn run_open(args: &[&str]) -> Result<(), String> {
+    let mut command = Command::new("open");
+    command.args(args);
+    let status = tauri::async_runtime::spawn_blocking(move || command.status())
+        .await
+        .map_err(|err| err.to_string())?
+        .map_err(|err| err.to_string())?;
     if status.success() {
         Ok(())
     } else {

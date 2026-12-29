@@ -27,6 +27,7 @@ Verve is a lightweight and blazingly fast macOS launcher for accessing and openi
 - See the Finder icon of every app, file and folder in the results
 - Find apps by their initials, such as `vsc` for Visual Studio Code
 - Search files by typing `/` and a name, then pressing Return
+- Show the highlighted file or folder in Finder with `⌘Return`
 
 ## 📥 Downloading
 

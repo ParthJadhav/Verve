@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   isActivation,
+  isReveal,
   moveSelection,
   navigationDelta,
   returnAction,
@@ -58,6 +59,21 @@ test('only a plain, non-repeated Return activates', () => {
   assert.equal(isActivation({ key: 'Enter', isComposing: true }), false);
   assert.equal(isActivation({ key: 'Enter', metaKey: true }), false);
   assert.equal(isActivation({ key: 'Enter', shiftKey: true }), false);
+});
+
+test('only a non-repeated Return with ⌘ alone reveals', () => {
+  const key = { key: 'Enter', metaKey: true };
+  assert.equal(isReveal(key), true);
+  assert.equal(isReveal({ key: 'Enter' }), false);
+  assert.equal(isReveal({ key: 'r', metaKey: true }), false);
+  for (const other of [
+    'repeat',
+    'isComposing',
+    'ctrlKey',
+    'altKey',
+    'shiftKey',
+  ])
+    assert.equal(isReveal({ ...key, [other]: true }), false, other);
 });
 
 test('Return opens the highlighted result of the current query only', () => {

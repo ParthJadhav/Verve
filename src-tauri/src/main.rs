@@ -11,6 +11,7 @@ use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 use util::{
     cancel_file_search, create_preferences_if_missing, handle_input, is_login_item,
     launch_on_login, menu_bar::show_menu_bar_icon, menu_bar_icon_enabled, open_command,
+    reveal_command,
 };
 
 fn main() {
@@ -18,6 +19,7 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             open_command,
+            reveal_command,
             util::icons::get_icon,
             handle_input,
             cancel_file_search,
