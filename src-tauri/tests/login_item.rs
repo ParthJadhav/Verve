@@ -7,9 +7,48 @@ mod app {
 
 // The app's own files refer to each other from the crate root.
 use app::{ns_panel, util};
-use std::{env, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+use std::{
+    env, fs,
+    future::Future,
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    process::Command,
+    task::{Context, Poll, Waker},
+    time::{Duration, Instant},
+};
 
 const INSTALLED: &str = "/Applications/verve.app";
+
+// The original synchronous command returned the answer itself.
+// Exercise both command signatures through the same caller-visible result.
+trait LoginReply<T> {
+    /// Starts the command the way Tauri does, then waits for the answer.
+    /// Also returns how long the caller, Verve's main thread, was held up.
+    fn finish(self, started: Instant) -> (bool, Duration);
+}
+
+impl LoginReply<()> for bool {
+    fn finish(self, started: Instant) -> (bool, Duration) {
+        (self, started.elapsed())
+    }
+}
+
+impl<F: Future<Output = bool>> LoginReply<bool> for F {
+    fn finish(self, started: Instant) -> (bool, Duration) {
+        let mut reply = Box::pin(self);
+        let first = reply.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+        let held_up = started.elapsed();
+        match first {
+            Poll::Ready(done) => (done, held_up),
+            Poll::Pending => (tauri::async_runtime::block_on(reply), held_up),
+        }
+    }
+}
+
+fn launch_on_login(enable: bool) -> (bool, Duration) {
+    let started = Instant::now();
+    util::launch_on_login(enable).finish(started)
+}
 
 /// Runs `test` from a copy of this file at `executable`, with `variable` set,
 /// and returns the AppleScript it sent to macOS, if any. Only a stand-in for
@@ -51,7 +90,7 @@ fn script(
 #[test]
 fn start_at_login_uses_the_running_app() {
     if let Ok(enable) = env::var("START_AT_LOGIN") {
-        util::launch_on_login(enable == "true");
+        launch_on_login(enable == "true");
         return;
     }
     let root = tempfile::tempdir().unwrap();
@@ -86,6 +125,31 @@ fn start_at_login_uses_the_running_app() {
         assert_eq!(on.is_empty(), !installed, "{executable} sent {on:?}");
         let off = script(root, executable, false);
         assert!(off.ends_with("delete login item \"verve\""), "{off:?}");
+    }
+}
+
+#[test]
+fn waiting_for_permission_does_not_hold_up_the_app() {
+    if let Ok(enable) = env::var("SLOW_START_AT_LOGIN") {
+        let (done, held_up) = launch_on_login(enable == "true");
+        assert!(!done, "a refused change was reported as done");
+        assert!(held_up < Duration::from_secs(1), "held up for {held_up:?}");
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+
+    for enable in [true, false] {
+        let started = Instant::now();
+        let sent = script(
+            root.path(),
+            "verve.app/Contents/MacOS/verve",
+            "waiting_for_permission_does_not_hold_up_the_app",
+            ("SLOW_START_AT_LOGIN", enable),
+            // As when the prompt is left open for a while, then refused.
+            "/bin/sleep 2; exit 1",
+        );
+        assert!(sent.contains("login item"), "sent {sent:?}");
+        assert!(started.elapsed() >= Duration::from_secs(2));
     }
 }
 

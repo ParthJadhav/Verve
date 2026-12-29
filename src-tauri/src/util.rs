@@ -81,22 +81,28 @@ pub fn is_login_item() -> bool {
     auto_launch().is_enabled().unwrap_or(false)
 }
 
+/// Runs off the main thread for the same reason, so callers send one request at
+/// a time to keep them in order.
 #[tauri::command]
-pub fn launch_on_login(enable: bool) -> bool {
-    let auto = auto_launch();
+pub async fn launch_on_login(enable: bool) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        let auto = auto_launch();
 
-    if enable {
-        match auto.enable() {
-            Ok(_) => return true,
-            Err(_) => {
-                println!("Failed");
-                false
+        if enable {
+            match auto.enable() {
+                Ok(_) => return true,
+                Err(_) => {
+                    println!("Failed");
+                    false
+                }
+            }
+        } else {
+            match auto.disable() {
+                Ok(_) => return true,
+                Err(_) => return false,
             }
         }
-    } else {
-        match auto.disable() {
-            Ok(_) => return true,
-            Err(_) => return false,
-        }
-    }
+    })
+    .await
+    .unwrap_or(false)
 }

@@ -564,6 +564,81 @@ test('reopened Settings shows what macOS refused while a save was failing', asyn
   assert.deepEqual(app.logins, [false, true]);
 });
 
+test('start at login changes wait their turn and end on the last choice', async () => {
+  const waiting = [1, 2, 3].map(() => Promise.withResolvers<boolean>());
+  const replies: Record<string, unknown> = {
+    first_launch: true,
+    init_ns_panel: 'Command+Shift+G',
+    launch_on_login: waiting[0].promise,
+  };
+  const app = await launch({ launch_on_login: true }, replies);
+  // Closing the first launch asks macOS, whose prompt is left open.
+  await app.blur();
+  await app.openSettings();
+  await app.click('launch-on-login-checkbox');
+  await app.click('launch-on-login-checkbox');
+  assert.deepEqual(app.logins, [true]);
+  assert.equal(app.startsAtLogin(), true);
+  assert.equal(app.saved().launch_on_login, true);
+
+  replies.launch_on_login = waiting[1].promise;
+  waiting[0].resolve(true);
+  await settle();
+  assert.deepEqual(app.logins, [true, false]);
+
+  replies.launch_on_login = waiting[2].promise;
+  waiting[1].resolve(true);
+  await settle();
+  assert.deepEqual(app.logins, [true, false, true]);
+
+  waiting[2].resolve(true);
+  await settle();
+  assert.equal(app.startsAtLogin(), true);
+  assert.ok(!app.calls.includes('is_login_item'));
+});
+
+test('a refused last change shows what the Mac does after waiting its turn', async () => {
+  const asking = Promise.withResolvers<boolean>();
+  const replies: Record<string, unknown> = { launch_on_login: true };
+  const app = await launch({ launch_on_login: false }, replies);
+  await app.openSettings();
+  replies.launch_on_login = asking.promise;
+  await app.click('launch-on-login-checkbox');
+  await app.click('launch-on-login-checkbox');
+  assert.deepEqual(app.logins, [false, true]);
+  assert.equal(app.startsAtLogin(), false);
+
+  // Verve was added, then macOS refused to remove it again.
+  replies.launch_on_login = false;
+  replies.is_login_item = true;
+  asking.resolve(true);
+  await settle();
+  assert.deepEqual(app.logins, [false, true, false]);
+  assert.equal(app.startsAtLogin(), true);
+  assert.equal(app.saved().launch_on_login, false);
+  assert.equal(app.calls.filter(cmd => cmd === 'is_login_item').length, 1);
+});
+
+test('a start at login change that breaks does not stop the next one', async () => {
+  const asking = Promise.withResolvers<void>();
+  const replies: Record<string, unknown> = { launch_on_login: true };
+  const app = await launch({ launch_on_login: false }, replies);
+  await app.openSettings();
+  replies.launch_on_login = asking.promise;
+  await app.click('launch-on-login-checkbox');
+  await app.click('launch-on-login-checkbox');
+  assert.deepEqual(app.logins, [false, true]);
+
+  replies.launch_on_login = true;
+  await refuseSave(asking);
+  assert.deepEqual(app.logins, [false, true, false]);
+  assert.equal(app.startsAtLogin(), false);
+
+  await app.click('launch-on-login-checkbox');
+  assert.deepEqual(app.logins, [false, true, false, true]);
+  assert.equal(app.startsAtLogin(), true);
+});
+
 test('start at login follows the switch when nothing fails', async () => {
   const replies = { launch_on_login: true };
   const app = await launch({ launch_on_login: true }, replies);
