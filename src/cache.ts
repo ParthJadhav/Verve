@@ -1,7 +1,13 @@
 import { invoke } from '@tauri-apps/api/tauri';
-import { writable } from 'svelte/store';
+import { derived, writable } from 'svelte/store';
 
 export const preferences = new Map();
+export const activeShortcut = writable<string | null>(null);
+export const menuBarIconVisible = writable(true);
+export const settingsOnly = derived(
+  [activeShortcut, menuBarIconVisible],
+  ([shortcut, visible]) => !shortcut && !visible
+);
 export const paths = new Map();
 export const icons = new Map<string, Promise<string>>();
 // Keep the Mac's answer separate from the choice to retry next launch.

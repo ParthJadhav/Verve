@@ -6,7 +6,7 @@
   import SearchResult from './lib/SearchResult.svelte';
   import Settings from '../Settings/Settings.svelte';
   import { invoke } from '@tauri-apps/api/tauri';
-  import { icons } from '../../cache';
+  import { icons, settingsOnly } from '../../cache';
   import {
     isActivation,
     isFileSearch,
@@ -44,6 +44,8 @@
   };
 
   const onBlur = async () => {
+    // The native panel orders itself out when it loses focus.
+    if ($settingsOnly) return appWindow.show();
     reset();
     icons.clear();
     await appWindow.hide();

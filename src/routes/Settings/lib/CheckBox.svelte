@@ -1,11 +1,18 @@
 <script lang="ts">
+  export let disabled = false;
   export let id: string;
   export let isChecked: boolean;
   export let onToggle: (event: MouseEvent) => void;
 </script>
 
 <label class="switch">
-  <input type="checkbox" {id} bind:checked={isChecked} on:click={onToggle} />
+  <input
+    type="checkbox"
+    {id}
+    {disabled}
+    bind:checked={isChecked}
+    on:click={onToggle}
+  />
   <span class="slider round" />
 </label>
 
@@ -32,6 +39,11 @@
     bottom: 0;
     background-color: var(--secondary-bg-color);
     transition: background-color 160ms ease-out;
+  }
+
+  input:disabled + .slider {
+    cursor: default;
+    opacity: 0.6;
   }
 
   .slider.round {

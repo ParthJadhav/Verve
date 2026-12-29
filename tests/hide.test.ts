@@ -30,6 +30,7 @@ class Element extends EventTarget {
   get clientHeight() {
     return this.find('input', 'key-recorder') ? 268 : 84;
   }
+  disabled = false;
   children: Element[] = [];
   parentNode: Element | null = null;
   classList = { add() {}, remove() {} };
@@ -90,6 +91,7 @@ const launch = async (
   const logins: boolean[] = [];
   const icons: boolean[] = [];
   const shortcuts: string[] = [];
+  let preferencesHandler: number;
   const document = Object.assign(new EventTarget(), {
     createEvent: () => ({
       detail: undefined as unknown,
@@ -128,11 +130,14 @@ const launch = async (
         calls.push(message?.data?.cmd?.type ?? cmd);
         if (message?.data?.cmd?.type === 'setSize')
           sizes.push(message.data.cmd.payload.data);
+        if (message?.event === 'PreferencesClicked')
+          preferencesHandler = message.handler;
         if (cmd === 'open_command') opened.push(path);
         if (cmd === 'launch_on_login') logins.push(enable);
         if (cmd === 'show_menu_bar_icon') icons.push(visible);
         if (cmd === 'set_shortcut') shortcuts.push(shortcut);
         const reply = {
+          init_ns_panel: 'Command+Shift+G',
           handle_input: [['/Applications/Safari.app'], 0, 1],
           // Theme colours are missing from it, which leaves the defaults.
           tauri:
@@ -179,6 +184,11 @@ const launch = async (
   };
   const press = (keys: object) => sendKey('keydown', keys);
 
+  const loseFocus = async () => {
+    window.dispatchEvent(new Event('blur'));
+    await settle();
+  };
+
   const checkBox = (id: string) => {
     const input = root.find('input', id);
     assert.ok(input);
@@ -207,11 +217,18 @@ const launch = async (
     recorder: () => checkBox('key-recorder').value,
     saved: () => saved as Record<string, unknown>,
     startsAtLogin: () => checkBox('launch-on-login-checkbox').checked,
+    menuPreferences: async () => {
+      window[`_${preferencesHandler}`]();
+      await settle();
+      assert.match(root.textContent, /Hotkey/);
+    },
+    iconLocked: () => checkBox('menu-bar-icon-checkbox').disabled,
     showsIcon: () => checkBox('menu-bar-icon-checkbox').checked,
     // Like a browser, a click changes the box before anything hears about it,
     // and changes it back when it is prevented.
     click: async (id: string) => {
       const input = checkBox(id);
+      if (input.disabled) return;
       input.checked = !input.checked;
       if (input.dispatchEvent(new Event('click', { cancelable: true })))
         input.dispatchEvent(new Event('change'));
@@ -234,10 +251,10 @@ const launch = async (
       return event;
     },
     pressReturn: () => press({ key: 'Enter' }),
+    loseFocus,
     // Escape, the shortcut and clicking away all end in a blur.
     blur: async () => {
-      window.dispatchEvent(new Event('blur'));
-      await settle();
+      await loseFocus();
       assert.ok(calls.includes('hide'));
     },
   };
@@ -593,6 +610,108 @@ test('the first launch names the shortcut that was registered', async () => {
   const none = await launch({}, { first_launch: true, init_ns_panel: null });
   assert.ok(none.calls.includes('show_app'));
   assert.equal(none.text(), 'verve.app');
+});
+
+// A refusal that is not an error in itself when Verve never asks.
+const refusal = (reason: string) => {
+  const reply = Promise.reject(reason);
+  reply.catch(() => {});
+  return reply;
+};
+
+test('Settings opens and stays available if the recovery icon fails', async () => {
+  const app = await launch(
+    { menu_bar_icon: false, launch_on_login: true },
+    {
+      init_ns_panel: null,
+      show_menu_bar_icon: refusal('cannot create icon'),
+      set_shortcut: 'Command+K',
+    }
+  );
+  assert.ok(app.calls.includes('show_app'));
+  assert.deepEqual(app.logins, [true]);
+  assert.equal(app.recorder(), 'No shortcut');
+  assert.ok(!app.showsIcon());
+  assert.ok(app.iconLocked());
+  await app.loseFocus();
+  assert.ok(!app.calls.includes('hide'));
+  assert.ok(app.calls.includes('show'));
+  await app.click('key-recorder');
+  await app.press({ key: 'k', code: 'KeyK', metaKey: true });
+  assert.equal(app.saved().shortcut, 'Command+K');
+  assert.deepEqual(app.icons, [true]);
+  await app.blur();
+});
+
+test('a failed icon removal still saves the registered shortcut', async () => {
+  const replies: Record<string, unknown> = {
+    init_ns_panel: null,
+    set_shortcut: 'Control+Command+K',
+  };
+  const app = await launch(
+    { shortcut: 'Alt+Space', menu_bar_icon: false },
+    replies
+  );
+  await app.menuPreferences();
+  await app.click('key-recorder');
+  replies.show_menu_bar_icon = refusal('cannot remove icon');
+  await app.press({ key: 'k', code: 'KeyK', metaKey: true, ctrlKey: true });
+  assert.deepEqual(app.icons, [true, false]);
+  assert.equal(app.saved().shortcut, 'Control+Command+K');
+  assert.equal(app.saved().menu_bar_icon, false);
+  assert.ok(app.showsIcon());
+  assert.ok(!app.iconLocked());
+});
+
+test('Preferences stays reachable until a shortcut is registered', async () => {
+  const replies: Record<string, unknown> = { init_ns_panel: null };
+  const app = await launch(
+    { shortcut: 'Alt+Space', menu_bar_icon: false },
+    replies
+  );
+  await app.menuPreferences();
+  assert.equal(app.recorder(), 'No shortcut');
+  assert.deepEqual(app.icons, [true]);
+  assert.ok(app.showsIcon());
+  assert.ok(app.iconLocked());
+  await app.click('menu-bar-icon-checkbox');
+  await app.click('launch-on-login-checkbox');
+  assert.equal(app.saved().menu_bar_icon, false);
+  assert.equal(app.saved().shortcut, 'Alt+Space');
+
+  await app.click('key-recorder');
+  await app.press({ key: 'Escape' });
+  assert.equal(app.recorder(), 'No shortcut');
+  await app.click('key-recorder');
+  replies.set_shortcut = refusal('in use');
+  await app.press({ key: 'k', code: 'KeyK', metaKey: true });
+  assert.equal(app.recorder(), 'Not available');
+  assert.deepEqual(app.icons, [true]);
+  assert.ok(app.iconLocked());
+
+  await app.blur();
+  await app.menuPreferences();
+  assert.equal(app.recorder(), 'No shortcut');
+  await app.click('key-recorder');
+  replies.set_shortcut = 'Control+Command+K';
+  await app.press({ key: 'k', code: 'KeyK', metaKey: true, ctrlKey: true });
+  assert.equal(app.recorder(), '⌃ + ⌘ + K');
+  assert.equal(app.saved().shortcut, 'Control+Command+K');
+  assert.deepEqual(app.icons, [true, false]);
+  assert.ok(!app.showsIcon());
+  assert.ok(!app.iconLocked());
+  await app.click('menu-bar-icon-checkbox');
+  assert.equal(app.saved().menu_bar_icon, true);
+});
+
+test('a working fallback leaves the menu bar choice editable', async () => {
+  const app = await launch({ shortcut: 'Alt+Space', menu_bar_icon: false });
+  await app.openSettings();
+  assert.equal(app.recorder(), '⌘ + ⇧ + G');
+  assert.deepEqual(app.icons, []);
+  assert.ok(!app.iconLocked());
+  await app.click('menu-bar-icon-checkbox');
+  assert.equal(app.saved().shortcut, 'Alt+Space');
 });
 
 test('start at login stays off when it is turned off on first launch', async () => {

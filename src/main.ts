@@ -5,7 +5,15 @@ import { appWindow } from '@tauri-apps/api/window';
 import { appDataDir, join } from '@tauri-apps/api/path';
 import { readTextFile } from '@tauri-apps/api/fs';
 import { invoke } from '@tauri-apps/api/tauri';
-import { applyLoginItem, preferences, paths } from './cache';
+import { get } from 'svelte/store';
+import {
+  activeShortcut,
+  applyLoginItem,
+  menuBarIconVisible,
+  preferences,
+  paths,
+  settingsOnly,
+} from './cache';
 import {
   completePreferences,
   DEFAULT_SHORTCUT,
@@ -40,23 +48,36 @@ const readSettings = async (file: string) => {
   const active = await invoke<string | null>('init_ns_panel', {
     shortcut: String(preferences.get('shortcut') ?? DEFAULT_SHORTCUT),
   });
-  preferences.set('shortcut', active ?? DEFAULT_SHORTCUT);
+  activeShortcut.set(active);
 
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && !get(settingsOnly)) {
       appWindow.hide();
     }
   });
 
   // Listen for Menu Bar event to open preferences emitted from main.rs
-  await listen('PreferencesClicked', () => {
+  const openSettings = () => {
     app.$set({
       appState: {
         app: false,
         settings: true,
       },
     });
-  });
+  };
+  await listen('PreferencesClicked', openSettings);
+
+  // Keep Preferences reachable without changing the saved icon choice.
+  let visible = preferences.get('menu_bar_icon');
+  if (!active && !visible) {
+    try {
+      await invoke('show_menu_bar_icon', { visible: true });
+      visible = true;
+    } catch {
+      openSettings();
+    }
+  }
+  menuBarIconVisible.set(visible);
 
   const setUpLoginItem = async () => {
     const launchOnLogin = preferences.get('launch_on_login');
@@ -72,6 +93,7 @@ const readSettings = async (file: string) => {
     window.addEventListener('blur', setUpLoginItem, { once: true });
     await invoke('show_app');
   } else {
+    if (get(settingsOnly)) await invoke('show_app');
     await setUpLoginItem();
   }
 })();
