@@ -879,3 +879,143 @@ test('a held key that repeats is not recorded as a shortcut', async () => {
   assert.equal(app.saved().shortcut, 'Control+A');
   assert.equal(app.recorder(), '⌃ + A');
 });
+
+const K = { key: 'k', code: 'KeyK', ctrlKey: true };
+const HOTKEY_ERROR = /Couldn’t save hotkey/;
+
+type App = Awaited<ReturnType<typeof launch>>;
+const recordHotkey = async (app: App) => {
+  await app.click('key-recorder');
+  await app.press(K);
+};
+
+// Settings after a recorded Control+K was accepted but could not be saved.
+// `restored` is the answer to asking for the previous hotkey again.
+const failHotkeySave = async (restored: unknown) => {
+  const saving = Promise.withResolvers<void>();
+  const replies: Record<string, unknown> = {
+    init_ns_panel: 'Alt+Space',
+    set_shortcut: 'Control+K',
+    writeFile: saving.promise,
+  };
+  const app = await launch({ shortcut: 'Alt+Space' }, replies);
+  await app.openSettings();
+  await recordHotkey(app);
+  replies.set_shortcut = restored;
+  await refuseSave(saving);
+  return { app, replies };
+};
+
+test('a hotkey that cannot be saved gives way to the previous one', async () => {
+  const { app, replies } = await failHotkeySave('Alt+Space');
+  assert.equal(app.recorder(), '⌥ + Space');
+  assert.deepEqual(app.shortcuts, ['Control+K', 'Alt+Space']);
+  assert.match(app.text(), HOTKEY_ERROR);
+
+  // Saving something else must not bring the rejected hotkey back.
+  replies.writeFile = undefined;
+  await app.click('menu-bar-icon-checkbox');
+  assert.equal(app.saved().menu_bar_icon, false);
+  assert.equal(app.saved().shortcut, 'Alt+Space');
+
+  // The message goes away with Settings.
+  await app.blur();
+  await app.openSettings();
+  assert.doesNotMatch(app.text(), HOTKEY_ERROR);
+  assert.equal(app.recorder(), '⌥ + Space');
+});
+
+test('recording again after a failed save saves the hotkey', async () => {
+  const { app, replies } = await failHotkeySave('Alt+Space');
+  assert.match(app.text(), HOTKEY_ERROR);
+  replies.writeFile = undefined;
+  replies.set_shortcut = 'Control+K';
+  await app.click('key-recorder');
+  assert.doesNotMatch(app.text(), HOTKEY_ERROR);
+  await app.press(K);
+  assert.equal(app.recorder(), '⌃ + K');
+  assert.equal(app.saved().shortcut, 'Control+K');
+  assert.doesNotMatch(app.text(), HOTKEY_ERROR);
+  assert.deepEqual(app.shortcuts, ['Control+K', 'Alt+Space', 'Control+K']);
+});
+
+test('the new hotkey stays on screen when the previous one is refused', async () => {
+  const refused = Promise.reject('Alt+Space cannot be used');
+  refused.catch(() => {});
+  const { app, replies } = await failHotkeySave(refused);
+  assert.deepEqual(app.shortcuts, ['Control+K', 'Alt+Space']);
+  assert.equal(app.recorder(), '⌃ + K');
+  assert.match(app.text(), HOTKEY_ERROR);
+  await app.blur();
+  await app.openSettings();
+  assert.equal(app.recorder(), '⌃ + K');
+
+  // It works for now, but was never saved.
+  replies.writeFile = undefined;
+  await app.click('menu-bar-icon-checkbox');
+  assert.equal(app.saved().shortcut, 'Alt+Space');
+
+  // Another failure goes back to the hotkey that works, not the saved one.
+  const saving = Promise.withResolvers<void>();
+  replies.writeFile = saving.promise;
+  replies.set_shortcut = 'Control+J';
+  await recordHotkey(app);
+  replies.set_shortcut = 'Control+K';
+  await refuseSave(saving);
+  assert.equal(app.shortcuts[app.shortcuts.length - 1], 'Control+K');
+  assert.equal(app.recorder(), '⌃ + K');
+  replies.writeFile = undefined;
+  await app.click('menu-bar-icon-checkbox');
+  assert.equal(app.saved().shortcut, 'Alt+Space');
+});
+
+test('Settings reopened during a failing hotkey save shows what works', async () => {
+  const saving = Promise.withResolvers<void>();
+  const restoring = Promise.withResolvers<string>();
+  const replies: Record<string, unknown> = {
+    init_ns_panel: 'Alt+Space',
+    set_shortcut: 'Control+K',
+    writeFile: saving.promise,
+  };
+  const app = await launch({ shortcut: 'Alt+Space' }, replies);
+  await app.openSettings();
+  await recordHotkey(app);
+  await app.blur();
+  await app.openSettings();
+  assert.equal(app.recorder(), '⌃ + K');
+
+  // Recording waits for the save, and then for the previous hotkey.
+  await app.click('key-recorder');
+  assert.equal(app.recorder(), '⌃ + K');
+  replies.set_shortcut = restoring.promise;
+  await refuseSave(saving);
+  await app.click('key-recorder');
+  assert.equal(app.recorder(), '⌃ + K');
+  restoring.resolve('Alt+Space');
+  await settle();
+  assert.equal(app.recorder(), '⌥ + Space');
+  assert.match(app.text(), HOTKEY_ERROR);
+  assert.deepEqual(app.shortcuts, ['Control+K', 'Alt+Space']);
+
+  await app.click('key-recorder');
+  assert.equal(app.recorder(), 'Recording...');
+});
+
+test('a hotkey save that fails after Settings closed is shown next time', async () => {
+  const saving = Promise.withResolvers<void>();
+  const replies: Record<string, unknown> = {
+    init_ns_panel: 'Alt+Space',
+    set_shortcut: 'Control+K',
+    writeFile: saving.promise,
+  };
+  const app = await launch({ shortcut: 'Alt+Space' }, replies);
+  await app.openSettings();
+  await recordHotkey(app);
+  await app.blur();
+  replies.set_shortcut = 'Alt+Space';
+  await refuseSave(saving);
+  assert.equal(app.text(), 'verve.app');
+  await app.openSettings();
+  assert.match(app.text(), HOTKEY_ERROR);
+  assert.equal(app.recorder(), '⌥ + Space');
+});

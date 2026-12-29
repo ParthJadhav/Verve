@@ -4,6 +4,8 @@ import { writable } from 'svelte/store';
 export const preferences = new Map();
 export const paths = new Map();
 export const icons = new Map<string, Promise<string>>();
+// The hotkey that opens Verve now. `preferences` has the one that was saved.
+export const activeShortcut = writable('');
 // Keep the Mac's answer separate from the choice to retry next launch.
 export const loginItemOverride = writable<boolean | undefined>(undefined);
 let loginItemRequest = 0;

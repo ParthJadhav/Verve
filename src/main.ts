@@ -5,7 +5,7 @@ import { appWindow } from '@tauri-apps/api/window';
 import { appDataDir, join } from '@tauri-apps/api/path';
 import { readTextFile } from '@tauri-apps/api/fs';
 import { invoke } from '@tauri-apps/api/tauri';
-import { applyLoginItem, preferences, paths } from './cache';
+import { activeShortcut, applyLoginItem, preferences, paths } from './cache';
 import {
   completePreferences,
   DEFAULT_SHORTCUT,
@@ -41,6 +41,7 @@ const readSettings = async (file: string) => {
     shortcut: String(preferences.get('shortcut') ?? DEFAULT_SHORTCUT),
   });
   preferences.set('shortcut', active ?? DEFAULT_SHORTCUT);
+  activeShortcut.set(active ?? DEFAULT_SHORTCUT);
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
