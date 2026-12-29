@@ -3,6 +3,7 @@
 // and Return acts on the highlighted row of the results for the current query.
 
 export const VISIBLE_RESULTS = 5;
+export const FILE_RESULT = 2;
 export const CALCULATION_RESULT = 3;
 
 export interface KeyLike {
@@ -56,15 +57,21 @@ export const moveSelection = (
   return (selected + delta + count) % count;
 };
 
-// Plain Return only: held-down auto-repeat and IME composition never activate.
-export const isActivation = (event: KeyLike) =>
+// Held-down auto-repeat and IME composition never act on a result.
+const isReturn = (event: KeyLike) =>
   event.key === 'Enter' &&
   !event.repeat &&
   !event.isComposing &&
-  !event.metaKey &&
   !event.ctrlKey &&
   !event.altKey &&
   !event.shiftKey;
+
+// Plain Return only.
+export const isActivation = (event: KeyLike) =>
+  isReturn(event) && !event.metaKey;
+
+// ⌘Return only.
+export const isReveal = (event: KeyLike) => isReturn(event) && !!event.metaKey;
 
 // A slash query with a name: something besides slashes and spaces.
 export const isFileSearch = (query: string) =>

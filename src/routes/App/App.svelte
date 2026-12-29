@@ -8,8 +8,10 @@
   import { invoke } from '@tauri-apps/api/tauri';
   import { icons, settingsOnly } from '../../cache';
   import {
+    FILE_RESULT,
     isActivation,
     isFileSearch,
+    isReveal,
     moveSelection,
     navigationDelta,
     returnAction,
@@ -94,6 +96,7 @@
       return;
     }
     footerText = `~ ${Math.floor(executionTime * 1000)} ms`;
+    if (resultType === FILE_RESULT) footerText += ' · Reveal in Finder ⌘⏎';
   };
 
   const clearResults = () => {
@@ -112,7 +115,8 @@
   };
 
   // A click acts on the row it hit, even while a newer search is in flight.
-  const activate = async (index: number, clicked = false) => {
+  // Revealing only applies to file results and never starts a search.
+  const activate = async (index: number, clicked = false, reveal = false) => {
     if (opening) return;
     const action = returnAction({
       query: clicked ? resultsQuery ?? '' : query,
@@ -122,6 +126,8 @@
       selected: index,
       searching: searching && !clicked,
     });
+    if (reveal && (action.kind !== 'open' || resultType !== FILE_RESULT))
+      return;
     if (action.kind === 'search') return search(action.query);
     if (action.kind === 'none') return;
     const request = generation;
@@ -130,7 +136,9 @@
       if (action.kind === 'copy') {
         await navigator.clipboard.writeText(action.value);
       } else {
-        await invoke('open_command', { path: action.path });
+        await invoke(reveal ? 'reveal_command' : 'open_command', {
+          path: action.path,
+        });
       }
     } catch {
       if (request === generation) {
@@ -138,6 +146,8 @@
         footerText =
           action.kind === 'copy'
             ? 'Couldn’t copy answer'
+            : reveal
+            ? 'Couldn’t reveal item'
             : 'Couldn’t open item';
       }
       return;
@@ -156,9 +166,11 @@
       return;
     }
     if (event.key === 'Enter') {
-      // Return never submits the form; plain, non-repeated Return activates.
+      // Return never submits the form; plain, non-repeated Return activates
+      // and ⌘Return reveals.
       event.preventDefault();
       if (isActivation(event)) void activate(selected);
+      else if (isReveal(event)) void activate(selected, false, true);
       return;
     }
     const delta = navigationDelta(event);

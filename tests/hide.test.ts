@@ -88,6 +88,7 @@ const launch = async (
   const calls: string[] = [];
   const sizes: { width: number; height: number }[] = [];
   const opened: string[] = [];
+  const revealed: string[] = [];
   const logins: boolean[] = [];
   const icons: boolean[] = [];
   const shortcuts: string[] = [];
@@ -133,6 +134,7 @@ const launch = async (
         if (message?.event === 'PreferencesClicked')
           preferencesHandler = message.handler;
         if (cmd === 'open_command') opened.push(path);
+        if (cmd === 'reveal_command') revealed.push(path);
         if (cmd === 'launch_on_login') logins.push(enable);
         if (cmd === 'show_menu_bar_icon') icons.push(visible);
         if (cmd === 'set_shortcut') shortcuts.push(shortcut);
@@ -199,6 +201,7 @@ const launch = async (
     calls,
     sizes,
     opened,
+    revealed,
     copies,
     clickResult: async () => {
       const row = root.find('button');
@@ -251,6 +254,7 @@ const launch = async (
       return event;
     },
     pressReturn: () => press({ key: 'Enter' }),
+    pressReveal: () => press({ key: 'Enter', metaKey: true }),
     loseFocus,
     // Escape, the shortcut and clicking away all end in a blur.
     blur: async () => {
@@ -1031,6 +1035,90 @@ test('a slash asks for a filename until there is one to search for', async () =>
   // Deleting the name takes its results away and asks for one again.
   await app.search('/', /Type a filename to search/);
   await app.search('', /verve\.app/);
+});
+
+const FILES = ['/Users/me/Invoice.pdf', '/Users/me/Invoices '];
+
+test('⌘Return reveals the highlighted file and hides Verve', async () => {
+  const app = await launch({}, { handle_input: [FILES, 0.012, 2] });
+  await app.search('/Invoice', /Press Enter to search/);
+  await app.pressReturn();
+  assert.match(app.text(), /~ 12 ms · Reveal in Finder ⌘⏎$/);
+  await app.press({ key: 'ArrowDown' });
+  await app.pressReveal();
+  assert.deepEqual(app.revealed, [FILES[1]]);
+  assert.deepEqual(app.opened, []);
+  assert.equal(app.field(), '');
+  assert.equal(app.text(), 'verve.app');
+  assert.equal(app.calls.filter(call => call === 'hide').length, 1);
+});
+
+test('a failed reveal keeps the selected file for a retry or an open', async () => {
+  const pending = Promise.withResolvers<void>();
+  const replies = {
+    handle_input: [FILES, 0, 2],
+    reveal_command: pending.promise,
+  };
+  const app = await launch({}, replies);
+  await app.search('/Invoice', /Press Enter to search/);
+  await app.pressReturn();
+  await app.press({ key: 'ArrowDown' });
+  await app.pressReveal();
+  await app.pressReveal();
+  await app.pressReturn();
+  assert.deepEqual(app.revealed, [FILES[1]]);
+  assert.deepEqual(app.opened, []);
+
+  pending.reject('missing file');
+  await settle();
+  assert.equal(app.field(), '/Invoice');
+  assert.match(app.text(), /Invoices .*Couldn’t reveal item$/);
+  assert.ok(!app.calls.includes('hide'));
+
+  const retry = Promise.withResolvers<void>();
+  replies.reveal_command = retry.promise;
+  await app.pressReveal();
+  assert.deepEqual(app.revealed, [FILES[1], FILES[1]]);
+  retry.reject('missing file');
+  await settle();
+  await app.pressReturn();
+  assert.deepEqual(app.opened, [FILES[1]]);
+  assert.equal(app.text(), 'verve.app');
+  assert.equal(app.calls.filter(call => call === 'hide').length, 1);
+});
+
+test('⌘Return does nothing before file results arrive', async () => {
+  const found = Promise.withResolvers<unknown>();
+  const app = await launch({}, { handle_input: found.promise });
+  await app.search('/Invoice', /Press Enter to search/);
+  await app.pressReveal();
+  assert.ok(!app.calls.includes('handle_input'));
+  assert.equal(app.text(), 'Press Enter to search');
+
+  await app.pressReturn();
+  await app.pressReveal();
+  assert.equal(app.text(), 'Loading...');
+  found.resolve([[], 0, 2]);
+  await settle();
+  await app.pressReveal();
+  assert.equal(app.text(), 'No results found');
+  assert.deepEqual(app.revealed, []);
+  assert.ok(!app.calls.includes('hide'));
+});
+
+test('⌘Return leaves apps and calculations alone', async () => {
+  const replies = { handle_input: [['/Applications/Safari.app'], 0, 1] };
+  const app = await launch({}, replies);
+  await app.search('saf', /~ 0 ms\s*$/);
+  await app.pressReveal();
+  assert.equal(app.field(), 'saf');
+
+  replies.handle_input = [['4'], 0, 3];
+  await app.search('2+2', /Copy Answer ⏎\s*$/);
+  await app.pressReveal();
+  assert.equal(app.field(), '2+2');
+  assert.deepEqual([app.revealed, app.opened, app.copies], [[], [], []]);
+  assert.ok(!app.calls.includes('hide'));
 });
 
 const CONTROL = { key: 'Control', code: 'ControlLeft' };
