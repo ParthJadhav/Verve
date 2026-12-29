@@ -27,14 +27,10 @@ class Element extends EventTarget {
   id = '';
   value = '';
   checked = false;
-<<<<<<< HEAD
   get clientHeight() {
     return this.find('input', 'key-recorder') ? 268 : 84;
   }
-||||||| 9f74d7c
-=======
   disabled = false;
->>>>>>> 0c6fd013ef01992f26c314a6b25669478e465d5d
   children: Element[] = [];
   parentNode: Element | null = null;
   classList = { add() {}, remove() {} };
@@ -132,14 +128,10 @@ const launch = async (
         shortcut,
       }: any) => {
         calls.push(message?.data?.cmd?.type ?? cmd);
-<<<<<<< HEAD
         if (message?.data?.cmd?.type === 'setSize')
           sizes.push(message.data.cmd.payload.data);
-||||||| 9f74d7c
-=======
         if (message?.event === 'PreferencesClicked')
           preferencesHandler = message.handler;
->>>>>>> 0c6fd013ef01992f26c314a6b25669478e465d5d
         if (cmd === 'open_command') opened.push(path);
         if (cmd === 'launch_on_login') logins.push(enable);
         if (cmd === 'show_menu_bar_icon') icons.push(visible);
