@@ -1,15 +1,20 @@
 <script lang="ts">
-  import { preferences, paths } from '../../../../cache';
+  import {
+    activeShortcut,
+    menuBarIconVisible,
+    preferences,
+    paths,
+  } from '../../../../cache';
   import { writeTextFile } from '@tauri-apps/api/fs';
   import { invoke } from '@tauri-apps/api/tauri';
   import { formatShortcut, record } from '../recorder';
 
-  let shortcut: string = preferences.get('shortcut');
   let recording = false;
   let keys: string[] = [];
   let rejected = false;
 
   async function save(recorded: string[]) {
+    let shortcut: string;
     try {
       // The old shortcut keeps working unless the new one is accepted.
       shortcut = await invoke<string>('set_shortcut', {
@@ -19,11 +24,24 @@
       rejected = true;
       return;
     }
+    const restoreHiddenIcon =
+      !$activeShortcut &&
+      $menuBarIconVisible &&
+      !preferences.get('menu_bar_icon');
+    $activeShortcut = shortcut;
     preferences.set('shortcut', shortcut);
     await writeTextFile(
       `${paths.get('appDataDirPath')}/preferences.json`,
       JSON.stringify(Object.fromEntries(preferences), null, 4)
     );
+    if (restoreHiddenIcon) {
+      try {
+        await invoke('show_menu_bar_icon', { visible: false });
+        $menuBarIconVisible = false;
+      } catch {
+        // Keep showing the icon as visible, with the switch unlocked.
+      }
+    }
   }
 
   function handleKey(event: KeyboardEvent) {
@@ -50,7 +68,9 @@
     ? formatShortcut(keys) || 'Recording...'
     : rejected
     ? 'Not available'
-    : formatShortcut(shortcut.split('+'));
+    : $activeShortcut
+    ? formatShortcut($activeShortcut.split('+'))
+    : 'No shortcut';
 </script>
 
 <svelte:window on:keydown|capture={handleKey} on:keyup|capture={handleKey} />
